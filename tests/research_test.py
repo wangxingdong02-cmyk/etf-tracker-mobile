@@ -4,7 +4,7 @@ import sys
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 from research import ROOT, read, series, signal, total
-from supplement import parse_report
+from supplement import parse_report, merge
 
 class Research(unittest.TestCase):
     def test_gap(self):
@@ -38,6 +38,14 @@ class Research(unittest.TestCase):
             self.assertLessEqual(sum(p for _,_,p in x['holders']),100)
             for _,v,p in x['holders']:
                 self.assertTrue(0<v and 0<p<=100)
+
+    def test_merge(self):
+        cache={}
+        merge(cache,{'510300':{'minute':[['2026-12-24 14:55',4,20]],'nav':{'2026-12-24':4}}})
+        merge(cache,{'510300':{'minute':[['2026-12-23 15:00',4,23]],'quotes':{'2026-12-23':[4,None,None]}}})
+        self.assertEqual(cache['510300']['minute'][0][0],'2026-12-24 14:55')
+        self.assertEqual(cache['510300']['nav']['2026-12-24'],4)
+        self.assertTrue(cache['510300']['quotes'])
 
     def test_report(self):
         raw='510300 2026年6月30日 报告期末基金份额总额 1,000,000.00份 期末上市基金前十名持有人'

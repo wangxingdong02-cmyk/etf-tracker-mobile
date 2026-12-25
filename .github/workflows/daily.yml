@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: daily
@@ -116,6 +117,21 @@ jobs:
           fi
           python scripts/check_page.py
 
+      - name: 首次迁移 V3 已采集的带日期记录
+        if: github.repository == 'wangxingdong02-cmyk/etf-tracker-mobile'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ ! -s site_prev/research/supplement.json ]; then
+            # Read only the data file from the two known V3 builds. No HTML or scripts.
+            restore_market() {
+              gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$1/zip" > "$RUNNER_TEMP/$1.zip" || return 1
+              unzip -p "$RUNNER_TEMP/$1.zip" artifact.tar | tar -xOf - ./research/supplement.json > "$2.tmp" || return 1
+              python -m json.tool "$2.tmp" >/dev/null && mv "$2.tmp" "$2"
+            }
+            restore_market 17857257233 bootstrap-minute.json || echo "::warning::无初始分钟快照"
+            restore_market 17857801406 bootstrap-market.json || echo "::warning::无初始净值快照"
+          fi
       - name: 补充净值、分钟线和报告
         run: |
           if ! command -v pdftotext >/dev/null; then

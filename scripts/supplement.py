@@ -100,9 +100,40 @@ def notices(code,old):
             break
     return found
 
+def merge(cache, batch):
+    for code,record in batch.items():
+        if not re.fullmatch(r'[15]\d{5}',code):
+            continue
+        current=cache.setdefault(code,{})
+        for key in ('reports','nav','quotes'):
+            if record.get(key):
+                current.setdefault(key,{}).update(record[key])
+                if key!='reports':
+                    current[key]={d:current[key][d] for d in sorted(current[key])[-80:]}
+        incoming=record.get('minute')
+        if incoming and (not current.get('minute') or incoming[-1][0]>=current['minute'][-1][0]):
+            current['minute']=incoming
+
+def save(cache):
+    path=ROOT/'supplement.json'
+    tmp=path.with_suffix('.tmp')
+    tmp.write_text(json.dumps(cache,ensure_ascii=False,allow_nan=False),encoding='utf8')
+    tmp.replace(path)
+    print('Saved coverage', {k:sum(bool(v.get(k)) for v in cache.values()) for k in ('quotes','minute','nav','reports')})
+    print('Minute dates',sorted({v['minute'][-1][0][:10] for v in cache.values() if v.get('minute')}))
+
 def collect():
+    import os
     oldpath=ROOT/'site_prev/research/supplement.json'
-    cache = read(oldpath) if oldpath.exists() else {}
+    cache = {}
+    for path in [ROOT/'bootstrap-minute.json',ROOT/'bootstrap-market.json',oldpath]:
+        if path.exists() and path.stat().st_size:
+            merge(cache,read(path))
+    if cache:
+        save(cache)
+    if os.getenv('GITHUB_EVENT_NAME')=='push' and any(v.get('minute') for v in cache.values()) and any(v.get('reports') for v in cache.values()):
+        print('Code-only deployment reuses timestamped data')
+        return
     with sqlite3.connect((ROOT/'数据库/etf.db').as_uri()+'?mode=ro',uri=True) as db:
         _, core, codes = universe(db)
     # Rotate supplementary requests, keep previous dated responses on outage.
@@ -118,17 +149,14 @@ def collect():
             try:
                 value=func(code)
                 if value:
-                    if name=='reports':
-                        data.setdefault(name,{}).update(value)
-                    else:
-                        data[name]=value
+                    merge(cache,{code:{name:value}})
             except Exception as exc:
                 print(code,name,type(exc).__name__)
             time.sleep(.18)
     with concurrent.futures.ThreadPoolExecutor(4) as executor:
         list(executor.map(one, codes))
     print('Optional coverage', {k:sum(bool(v.get(k)) for v in cache.values()) for k in ('quotes','minute','nav','reports')})
-    (ROOT/'supplement.json').write_text(json.dumps(cache,ensure_ascii=False,allow_nan=False), encoding='utf8')
+    save(cache)
 if __name__=='__main__':
     collect()
 
