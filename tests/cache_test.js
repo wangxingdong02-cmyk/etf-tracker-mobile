@@ -38,7 +38,7 @@ function worker(source){
   for(const u of all.filter(u=>!u.endsWith('__etf_snapshot_complete__'))){
     const response=await w.fire('fetch',{request:{method:'GET',url:u,mode:'same-origin'}});assert.equal(response.status,200);
   }
-  for(const suffix of ['',encodeURIComponent('国家队站')+'/',encodeURIComponent('行业站')+'/?utm_source=test']){
+  for(const suffix of ['','wide/',encodeURIComponent('国家队站')+'/',encodeURIComponent('行业站')+'/?utm_source=test']){
     const r=await w.fire('fetch',{request:{method:'GET',url:scope+suffix,mode:'navigate'}});assert.equal(r.status,200);
   }
   assert.equal(fetchCount,before);
@@ -56,5 +56,11 @@ function worker(source){
   online=false;const r=await nw.fire('fetch',{request:{method:'GET',url:shard,mode:'same-origin'}});assert.equal(r.status,503);
   await nw.fire('message',{data:'STATUS',ports:[{postMessage(s){status=s}}]});assert(!status.ready);
   online=true;assert.equal((await nw.fire('fetch',{request:{method:'GET',url:shard,mode:'same-origin'}})).status,200);
+  // Simulate an active, pre-wide installation and verify automatic migration.
+  m.delete(scope+'wide/index.html');
+  const migration=worker(code.replace(/const RELEASE = "[^"]+"/,'const RELEASE = "migration"'));
+  await migration.fire('install');
+  assert(migration.skipped());
+  console.log('Pre-landscape offline cache automatically updated: PASS');
   console.log('Missing cached file detected and recovered only by matching content: PASS');
 })().catch(e=>{console.error(e);process.exitCode=1});

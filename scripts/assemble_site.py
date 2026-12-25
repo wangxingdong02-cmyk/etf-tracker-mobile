@@ -14,6 +14,11 @@ PAGES = ROOT / "网页"
 MOBILE = ROOT / "mobile"
 MARK = re.compile(r"<!-- ETF MOBILE V2\.1 START -->.*?<!-- ETF MOBILE V2\.1 END -->\n?", re.S)
 
+def asset(name):
+    # Older service workers ignore query parameters. Give each build immutable asset paths.
+    digest=hashlib.sha256((MOBILE/name).read_bytes()).hexdigest()[:12]
+    return name.replace('.',f'.{digest}.')
+
 def inject(path, page, prefix):
     html = MARK.sub("", path.read_text(encoding="utf-8"))
     block = f'''<!-- ETF MOBILE V2.1 START -->
@@ -22,8 +27,8 @@ def inject(path, page, prefix):
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#0969da">
-<link rel="stylesheet" href="{prefix}mobile.css">
-<script defer src="{prefix}mobile.js" data-page="{page}"></script>
+<link rel="stylesheet" href="{prefix}{asset('mobile.css')}">
+<script defer src="{prefix}{asset('mobile.js')}" data-page="{page}"></script>
 <!-- ETF MOBILE V2.1 END -->'''
     if "</head>" not in html:
         raise ValueError(f"HTML missing head: {path}")
@@ -61,6 +66,14 @@ def assemble(output, previous=None):
     inject(output/"index.html","home","./")
     for name in ("mobile.css","mobile.js","manifest.webmanifest","icon-180.png","icon-192.png","icon-512.png"):
         shutil.copy2(MOBILE/name,output/name)
+    for name in ('mobile.css','mobile.js'):
+        shutil.copy2(MOBILE/name,output/asset(name))
+    # Older offline snapshots do not intercept this new route or its scripts.
+    wide=output/'wide'
+    wide.mkdir()
+    national=(output/'国家队站/index.html').read_text(encoding='utf-8')
+    (wide/'index.html').write_text(national.replace('data-page="gjd"','data-page="gjd" data-wide="true"',1),encoding='utf-8')
+    shutil.copy2(library,wide/'echarts.min.js')
     dest = output/'research'
     shutil.copytree(MOBILE/'research',dest)
     for source in [ROOT/'supplement.json', previous/'research/supplement.json' if previous else None]:

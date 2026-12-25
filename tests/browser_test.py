@@ -98,6 +98,13 @@ try:
       page.locator('.etf-mobile-nav a').first.click();page.wait_for_url(BASE)
       page.locator('.etf-mobile-nav a').nth(1).click();page.wait_for_url(GJD)
       assert page.locator('#tbl tbody tr').count()==18
+      page.goto(BASE+'wide/')
+      landscape('.etf-stage #chartTotal','90')
+      page.locator('.etf-exit').tap()
+      page.locator('.etf-direct').tap()
+      landscape('.etf-stage #chartTotal','90')
+      page.locator('.etf-exit').tap()
+      print(device,'offline direct link and reopen PASS',flush=True)
       page.locator('.etf-mobile-nav a').nth(3).click()
       page.wait_for_selector('#bars canvas')
       no_overflow(page)

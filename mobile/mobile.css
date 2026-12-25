@@ -78,3 +78,8 @@ dialog.etf-viewer[open]{
 .etf-stage>:is(.chart,.plot,.mini){position:relative;flex:1 1 0%;min-height:0!important;height:auto!important;width:100%!important;touch-action:none!important;margin:0}
 .etf-stage .etf-touch-locked canvas,.etf-stage .etf-touch-locked>div{touch-action:none!important}
 @media(max-width:359px){.etf-mobile-tools button{padding:3px 5px;font-size:12px}}
+
+.etf-direct{display:inline-flex;align-items:center;min-height:44px;margin:6px 12px 8px 0;padding:0 14px;background:#0969da;color:#fff!important;border-radius:8px;font-size:14px;font-weight:600;text-decoration:none}
+.etf-mobile-tools.etf-no-legacy{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin:6px 0}
+.etf-no-legacy button{font:inherit;font-size:13px;border:1px solid #cddbec;border-radius:7px;min-height:44px;padding:4px 9px;cursor:pointer}
+.etf-no-legacy .etf-max{background:#0969da;color:white}
