@@ -1,0 +1,83 @@
+"""Browser regression on synthetic fixture only. Requires playwright + Chromium."""
+import contextlib
+import http.server
+import os
+import subprocess
+import threading
+from pathlib import Path
+from urllib.parse import quote
+from playwright.sync_api import sync_playwright
+
+ROOT=Path(__file__).resolve().parents[1]
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def __init__(self,*a,**kw):super().__init__(*a,directory=str(ROOT),**kw)
+    def log_message(self,*a):pass
+server=http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler)
+threading.Thread(target=server.serve_forever,daemon=True).start()
+BASE=f"http://127.0.0.1:{server.server_port}/site/"
+GJD=BASE+quote('国家队站')+'/'
+IND=BASE+quote('行业站')+'/'
+def no_overflow(page):
+    sizes=page.evaluate('[document.documentElement.scrollWidth,innerWidth]')
+    assert sizes[0]<=sizes[1]+2,sizes
+def ready(page):
+    page.wait_for_function("navigator.serviceWorker.controller !== null",timeout=60000)
+    page.wait_for_function("document.querySelector('.etf-mobile-status [role=status]').textContent.includes('完整离线快照已就绪')",timeout=60000)
+try:
+  with sync_playwright() as p:
+    browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM'),args=['--no-sandbox'])
+    for device in ['iPhone 13','iPad (gen 7)','Pixel 7']:
+      ctx=browser.new_context(**p.devices[device])
+      page=ctx.new_page()
+      errors=[]
+      page.on('pageerror',lambda exc:errors.append(str(exc)))
+      page.goto(BASE);ready(page);no_overflow(page)
+      assert page.locator('.etf-mobile-nav').is_visible()
+      page.locator('.etf-mobile-nav a').nth(1).click()
+      page.wait_for_url(GJD)
+      page.wait_for_function("document.querySelectorAll('#tbl tbody tr').length===18")
+      no_overflow(page)
+      page.locator('#tbl th.sortable').first.click()
+      page.locator('#ranges button').first.click()
+      page.locator('.chart-fullscreen-btn').first.click()
+      assert page.locator('.chart-panel-fullscreen').count()==1
+      page.locator('.chart-fullscreen-btn').first.click()
+      page.locator('.etf-mobile-nav a').nth(2).click()
+      page.wait_for_url(IND)
+      page.wait_for_function("Object.keys(_charts).length>=3")
+      no_overflow(page)
+      select=page.locator('.cat:visible .etf-mobile-components select')
+      select.select_option(index=1)
+      assert page.locator('.cat:visible .etf-component-list').inner_text()
+      page.locator('.cat:visible .etf-mobile-tools button').first.click()
+      assert page.locator('.cat:visible .etf-touch-locked').count()==1
+      page.locator('.cat:visible .etf-mobile-tools button').first.click()
+      page.locator('.cat:visible .etf-mobile-tools button').nth(2).click()
+      assert page.locator('.etf-chart-fullscreen').count()==1
+      page.locator('.etf-chart-fullscreen .etf-mobile-tools button').nth(2).click()
+      assert page.locator('.etf-chart-fullscreen').count()==0
+      # Verify all lazy category shards even for categories never opened before offline.
+      ready(page);ctx.set_offline(True)
+      page.reload()
+      page.wait_for_function("Object.keys(_charts).length>=3")
+      for i in range(page.locator('#tabs button').count()):
+        btn=page.locator('#tabs button').nth(i)
+        cid=btn.get_attribute('data-cid')
+        btn.click()
+        page.wait_for_function("(cid)=>window.CHARTS_DATA&&window.CHARTS_DATA[cid]&&_charts[cid+'_c1']",arg=cid)
+      page.locator('.etf-mobile-nav a').first.click();page.wait_for_url(BASE)
+      page.locator('.etf-mobile-nav a').nth(1).click();page.wait_for_url(GJD)
+      assert page.locator('#tbl tbody tr').count()==18
+      assert not errors,errors
+      print(device,'layout, controls, all 12 offline shards, navigation PASS',flush=True)
+      ctx.close()
+    ctx=browser.new_context(viewport={'width':1440,'height':1000})
+    page=ctx.new_page();page.goto(IND)
+    page.wait_for_function("Object.keys(_charts).length>=3")
+    assert not page.locator('.etf-mobile-nav').is_visible()
+    assert page.locator('.summary').evaluate("el=>getComputedStyle(el).gridTemplateColumns").count('px')==2
+    assert not page.locator('.etf-mobile-tools').first.is_visible()
+    print('Desktop layout PASS',flush=True)
+    browser.close()
+finally:
+  server.shutdown()

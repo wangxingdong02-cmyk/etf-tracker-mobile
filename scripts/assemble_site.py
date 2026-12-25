@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""Create V2.1 deployable site from generated pages, without modifying data."""
+import argparse
+import hashlib
+import json
+import re
+import shutil
+from pathlib import Path
+from urllib.parse import quote
+
+ROOT = Path(__file__).resolve().parents[1]
+PAGES = ROOT / "网页"
+MOBILE = ROOT / "mobile"
+MARK = re.compile(r"<!-- ETF MOBILE V2\.1 START -->.*?<!-- ETF MOBILE V2\.1 END -->\n?", re.S)
+
+def inject(path, page, prefix):
+    html = MARK.sub("", path.read_text(encoding="utf-8"))
+    block = f'''<!-- ETF MOBILE V2.1 START -->
+<link rel="manifest" href="{prefix}manifest.webmanifest">
+<link rel="apple-touch-icon" href="{prefix}icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#0969da">
+<link rel="stylesheet" href="{prefix}mobile.css">
+<script defer src="{prefix}mobile.js" data-page="{page}"></script>
+<!-- ETF MOBILE V2.1 END -->'''
+    if "</head>" not in html:
+        raise ValueError(f"HTML missing head: {path}")
+    path.write_text(html.replace("</head>", block+"\n</head>", 1), encoding="utf-8")
+
+def assemble(output, previous=None):
+    output = output.resolve()
+    previous = previous.resolve() if previous else None
+    # Guard against overwriting the source, previous snapshot or arbitrary folder.
+    if output in (ROOT, PAGES, MOBILE, previous) or output == ROOT.parent or output in ROOT.parents or PAGES in output.parents or MOBILE in output.parents:
+        raise ValueError("Unsafe output directory")
+    if output.exists():
+        if not (output / ".etf-build").is_file():
+            raise ValueError("Output exists without .etf-build marker; choose a new directory")
+        shutil.rmtree(output)
+    output.mkdir(parents=True)
+    (output / ".etf-build").touch()
+    shutil.copy2(PAGES / "index.html", output / "index.html")
+    for name, page in [("国家队站","gjd"),("行业站","industry")]:
+        source = PAGES / name
+        if not (source / "index.html").is_file() and previous:
+            source = previous / name
+        if not (source / "index.html").is_file():
+            raise FileNotFoundError(f"Missing {name}: build both sites or restore previous snapshot")
+        shutil.copytree(source, output / name)
+        if not (output / name / "echarts.min.js").is_file():
+            raise FileNotFoundError(f"Missing chart library: {name}")
+        if page == "industry":
+            mapping = json.loads((ROOT / "scripts/mapping_final.json").read_text(encoding="utf-8"))
+            if not all((output/name/"charts"/(cid+".js")).is_file() for cid in mapping):
+                raise FileNotFoundError("Industry snapshot missing one or more category shards")
+        inject(output/name/"index.html",page,"../")
+    inject(output/"index.html","home","./")
+    for name in ("mobile.css","mobile.js","manifest.webmanifest","icon-180.png","icon-192.png","icon-512.png"):
+        shutil.copy2(MOBILE/name,output/name)
+    files = [{"path":quote(p.relative_to(output).as_posix()),"sha256":hashlib.sha256(p.read_bytes()).hexdigest()}
+             for p in sorted(output.rglob("*")) if p.is_file() and not p.name.startswith(".")]
+    template=(MOBILE/"sw.template.js").read_text(encoding="utf-8")
+    release=hashlib.sha256((template+json.dumps(files,sort_keys=True)).encode()).hexdigest()[:24]
+    (output/"sw.js").write_text(template.replace("__RELEASE__",json.dumps(release)).replace("__FILES__",json.dumps(files)),encoding="utf-8")
+    print(f"V2.1 release {release}: {len(files)} verified cache entries; {sum(p.stat().st_size for p in output.rglob('*') if p.is_file()):,} bytes")
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--output",type=Path,default=ROOT/"site")
+    parser.add_argument("--previous",type=Path,default=ROOT/"site_prev")
+    args=parser.parse_args()
+    assemble(args.output,args.previous)
