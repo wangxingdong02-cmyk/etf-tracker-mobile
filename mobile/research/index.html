@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>国家队 ETF 研判 · ETF Tracker V3.0</title>
+<link rel="stylesheet" href="research.css">
+<script defer src="../国家队站/echarts.min.js"></script>
+<script defer src="market.js"></script>
+<script defer src="research.js"></script>
+</head>
+<body><main>
+<header><a href="../">‹ ETF Tracker</a><span>V3.0</span><a href="../国家队站/">宽基明细 ↗</a></header>
+<h1>国家队 ETF 研判</h1>
+<div id="asof"></div>
+<nav id="switch" aria-label="研判视图">
+<button data-tab="flow">资金动向</button><button data-tab="reports">机构持仓</button><button data-tab="minute">分钟异动</button><button data-tab="events">公告对照</button></nav>
+<section id="flow">
+<div class="panel hero"><small>核心宽基 · 全市场申赎信号</small><h2 id="signal"></h2>
+<div id="factors"></div><p id="note"></p>
+<details><summary>查看判断标准</summary><p>按单只 ETF 的份额日变化率等权平均。高于零、达到此前 60 日的第 90 分位且至少三分之二的 ETF 增份，标记集中净申购。反向采用第 10 分位。成交额相对各自前 20 日均值的平均倍数达到 1.5 倍时加注放量。任一核心份额缺失或异常时暂停对应判断。阈值为研究设定，分位不代表汇金入场概率。</p></details></div>
+<div class="panel"><h2>核心宽基净申赎 <small>估算 · 亿元</small></h2>
+<div id="kpis"></div><div id="bars" class="plot"></div>
+<p>全市场份额差乘以当日成交均价，缺失时依次使用收盘价、单位净值。任一核心数据缺失时合计留空。二级市场换手可能不改变总份额。</p></div>
+<div class="panel"><div class="row"><h2>资金流向</h2><select id="period" aria-label="观察区间"><option value="0">当日</option><option value="1">近 5 日</option><option value="2">近 20 日</option></select></div>
+<div id="groups"></div></div>
+<div class="panel">
+<div class="row"><h2 id="count">监控清单</h2><select id="sort" aria-label="排序"><option value="flows">净申购优先</option><option value="out">净赎回优先</option><option value="deltas">份额增加优先</option><option value="code">代码顺序</option></select></div>
+<input id="query" type="search" placeholder="搜索代码、基金或指数" aria-label="搜索代码、基金或指数">
+<p>点选基金展开份额曲线与估价依据。区间与上方资金流向同步。</p><div id="list"></div></div>
+</section>
+<section id="reports" hidden>
+<div class="panel"><h2>按报告期查持仓</h2>
+<p>仅列出能够对应到具体账户的历史记录。汇金直接持有、单一资管计划、国新相关计划分别列示。未列名、未解析或未取得报告时，持有量未知。</p>
+<div class="row"><select id="periods" aria-label="报告期"></select><select id="owner" aria-label="机构"><option value="">全部账户</option><option>汇金投资</option><option>汇金资管</option><option>汇金资管计划</option><option>诚通</option><option>国新投资</option><option>国新相关计划</option></select></div>
+<input id="lookup" type="search" placeholder="搜索基金代码或名称" aria-label="搜索报告">
+<p id="coverage"></p><div id="facts"></div></div>
+</section>
+<section id="minute" hidden><div class="panel">
+<h2>分钟成交额 <small>万元 · 北京时间</small></h2>
+<select id="ticker" aria-label="选择分钟行情" class="wide"></select>
+<div class="row"><button id="refresh">刷新分钟线</button><label><input type="checkbox" id="auto"> 每分钟刷新</label></div>
+<p id="state" role="status"></p><div id="intraday" class="plot"></div><div id="spikes"></div>
+<p>东方财富分钟数据。仅当本分钟成交额达到此前 20 个交易分钟均值的 3 倍时提示，14:30 起标为尾盘。放量无法确认交易方向与交易人。页面可见且联网时按选项刷新。</p></div></section>
+<section id="events" hidden><div class="panel"><h2>公告日回测</h2><p>用当日收盘后可得的份额和此前 60 个交易日数据重算信号。对照两次中央汇金增持公告，只检查公告日有无同步异动。公告日期与实际买入日期可能不同。</p><div id="review"></div></div></section>
+<footer>上交所、深交所 · 基金定期报告 · 东方财富 · 腾讯行情<br>日期按北京时间显示。仅供研究，账户交易按公开披露核实。</footer>
+</main></body></html>

@@ -1,0 +1,131 @@
+"""V3 research panel. Read-only access to the original market database."""
+import json
+import math
+import sqlite3
+from pathlib import Path
+from statistics import mean
+
+ROOT = Path(__file__).resolve().parents[1]
+BASE = '2025-12-31'
+EVENTS = {
+    '2024-02-06': 'https://www.huijin-inv.cn/huijin-inv/c100077/2024-02/1002262.shtml',
+    '2025-04-07': 'https://www.huijin-inv.cn/huijin-inv/SC20252/2025-04/1002841.shtml',
+}
+MID = 'https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-08-29/510300_20260829_2Q86.pdf#page=60'
+MID_RECORD = {'url': MID, 'holders': [], 'total': 18914887690}
+def read(path):
+    return json.loads(path.read_text(encoding='utf-8'))
+
+def universe(db):
+    reports = read(ROOT/'scripts/disclosures.json')
+    core = {it['code']: it for it in read(ROOT/'证据/站点二_config.json')['watchlist']}
+    # New index products are candidates only. A product name is never a holder.
+    candidates = dict(db.execute("""SELECT code,name FROM shares WHERE date=
+        (SELECT max(date) FROM shares) AND (name LIKE '%国新%' OR name LIKE '%诚通%')"""))
+    return reports, core, sorted(set(reports) | set(core) | set(candidates))
+
+def total(values):
+    return round(sum(values), 5) if values and None not in values else None
+
+def positive(v):
+    return v is not None and math.isfinite(v) and v > 0
+
+def series(dates, shares, prices, navs):
+    rows = []
+    prev = None
+    for d in dates:
+        s = shares.get(d)
+        close, vwap, turnover = prices.get(d, (None, None, None))
+        nav = navs.get(d)
+        px = vwap if positive(vwap) else close
+        kind = '均价' if positive(vwap) else '收盘'
+        if not positive(px):
+            px, kind = nav, '净值'
+        delta = round(s-prev, 6) if positive(s) and positive(prev) else None
+        # A discontinuity is not proof of a split. Quarantine until verified.
+        jump = delta is not None and abs(delta/prev) >= 0.5
+        if jump:
+            delta = None
+        flow = round(delta*px, 5) if delta is not None and positive(px) else None
+        rows.append(dict(date=d, shares=s, delta=delta, jump=jump, flow=flow,
+                         price=px, basis=kind if positive(px) else None, nav=nav,
+                         amount=turnover, rate=100*delta/prev if delta is not None else None))
+        prev = s
+    return rows
+
+def signal(data, i):
+    day = [rows[i] for rows in data]
+    rates = [r['rate'] for r in day if r['rate'] is not None]
+    volumes = []
+    for rows in data:
+        hist = [x['amount'] for x in rows[i-20:i]]
+        a = rows[i]['amount']
+        if positive(a) and len(hist)==20 and all(map(positive,hist)):
+            volumes.append(a/mean(hist))
+    breadth = sum(v>0 for v in rates)
+    rate = mean(rates) if len(rates)==len(data) else None
+    prior = []
+    for j in range(max(0,i-60),i):
+        vals = [rows[j]['rate'] for rows in data]
+        if None not in vals:
+            prior.append(mean(vals))
+    rank = (round(100*sum(v < rate for v in prior)/len(prior),1)
+            if rate is not None and len(prior)==60 else None)
+    volume = round(mean(volumes),2) if len(volumes)==len(data) else None
+    label = '样本不足'
+    if rank is not None:
+        if rate>0 and rank>=90 and breadth*3>=len(day)*2:
+            label = '同步放量申购' if volume is not None and volume>=1.5 else '集中净申购'
+        elif rate<0 and rank<=10 and sum(v<0 for v in rates)*3>=len(day)*2:
+            label = '集中净赎回'
+        else:
+            label = '未见集中异动'
+    return dict(label=label, rank=rank, plus=breadth, n=len(rates), volume=volume,
+                rate=rate, date=day[0]['date'])
+
+def generate(db, extra):
+    reports, core, codes = universe(db)
+    dates = [r[0] for r in db.execute("""SELECT date FROM shares WHERE date >= '2023-01-01'
+             GROUP BY date ORDER BY date""")]
+    common = db.execute("SELECT date FROM shares GROUP BY date HAVING count(distinct exch)=2 ORDER BY date DESC LIMIT 1").fetchone()
+    dates = [d for d in dates if common and d<=common[0]]
+    if len(dates)<21:
+        raise ValueError('缺少可对齐的沪深份额历史')
+    items, panel = [], []
+    for code in codes:
+        rows = db.execute('SELECT date,shares_yi,name FROM shares WHERE code=? ORDER BY date',(code,)).fetchall()
+        shares = {d:s for d,s,_ in rows}
+        prices = {d:(p,w,a) for d,p,w,a in db.execute('SELECT date,close,vwap,amount_yi FROM kline WHERE code=?',(code,))}
+        ext = extra.get(code,{})
+        for d, row in ext.get('quotes',{}).items():
+            prices.setdefault(d,row)
+        hist = series(dates,shares,prices,ext.get('nav',{}))
+        if code in core:
+            panel.append(hist)
+        facts = dict(ext.get('reports',{}))
+        if code in reports:
+            facts[BASE] = reports[code]
+        if code=='510300':
+            facts['2026-06-30'] = MID_RECORD
+        obj = core.get(code,{})
+        items.append(dict(code=code, name=obj.get('name') or (rows[-1][2] if rows else code),
+                     group=obj.get('index','扩展观察'), reports=facts,
+                     minute=ext.get('minute',[]), today=hist[-1],
+                     deltas=[total([x['delta'] for x in hist[-w:]]) for w in (1,5,20)],
+                     flows=[total([x['flow'] for x in hist[-w:]]) for w in (1,5,20)],
+                     trend=[x['shares'] for x in hist[-61:]]))
+    review = []
+    for date, url in EVENTS.items():
+        if date not in dates:
+            continue
+        i = dates.index(date)
+        review.append(dict(signal(panel,i),url=url))
+    return dict(dates=dates[-61:],items=items,core=len(core),signal=signal(panel,len(dates)-1),
+                history=review, daily=[total([row[i]['flow'] for row in panel]) for i in range(max(0,len(dates)-60),len(dates))])
+
+def build(folder):
+    with sqlite3.connect((ROOT/'数据库/etf.db').as_uri()+'?mode=ro',uri=True) as db:
+        data = generate(db,read(folder/'supplement.json') if (folder/'supplement.json').exists() else {})
+    (folder/'market.js').write_text('window.MARKET='+json.dumps(data,ensure_ascii=False,allow_nan=False,separators=(',',':'))+';', encoding='utf-8')
+    print('Research:',len(data['items']),data['signal'], 'events', data['history'])
+

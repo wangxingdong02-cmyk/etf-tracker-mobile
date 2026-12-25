@@ -319,7 +319,7 @@ footer{color:var(--muted);font-size:12px;margin-top:24px;border-top:1px solid va
 </style></head><body>
 <h1>国家队宽基ETF动向追踪</h1>
 <div class="sub" id="sub">加载中…</div>
-<div class="notice">⚠️ flow = 份额变动 × 当日成交均价(VWAP)，是资金流的近似而非精确值；份额变动不能归因于特定持有人。汇金持仓明细自 2026 年一季报起已低于 20% 披露线，国家队持仓基准固定为 2025 年年报。</div>
+<div class="notice">⚠️ flow = 份额变动 × 当日成交均价(VWAP)，是资金流的近似而非精确值；份额变动不能归因于特定持有人。2025 年报仅为历史基准，未具名披露不能推断为低于特定比例。</div>
 
 <div class="kpis" id="kpis"></div>
 

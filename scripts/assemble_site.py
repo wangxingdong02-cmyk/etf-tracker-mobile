@@ -7,6 +7,7 @@ import re
 import shutil
 from pathlib import Path
 from urllib.parse import quote
+import research
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = ROOT / "网页"
@@ -58,12 +59,20 @@ def assemble(output, previous=None):
     inject(output/"index.html","home","./")
     for name in ("mobile.css","mobile.js","manifest.webmanifest","icon-180.png","icon-192.png","icon-512.png"):
         shutil.copy2(MOBILE/name,output/name)
+    dest = output/'research'
+    shutil.copytree(MOBILE/'research',dest)
+    for source in [ROOT/'supplement.json', previous/'research/supplement.json' if previous else None]:
+        if source and source.is_file():
+            shutil.copy2(source,dest/'supplement.json')
+            break
+    research.build(dest)
+    inject(dest/'index.html','research','../')
     files = [{"path":quote(p.relative_to(output).as_posix()),"sha256":hashlib.sha256(p.read_bytes()).hexdigest()}
              for p in sorted(output.rglob("*")) if p.is_file() and not p.name.startswith(".")]
     template=(MOBILE/"sw.template.js").read_text(encoding="utf-8")
     release=hashlib.sha256((template+json.dumps(files,sort_keys=True)).encode()).hexdigest()[:24]
     (output/"sw.js").write_text(template.replace("__RELEASE__",json.dumps(release)).replace("__FILES__",json.dumps(files)),encoding="utf-8")
-    print(f"V2.1 release {release}: {len(files)} verified cache entries; {sum(p.stat().st_size for p in output.rglob('*') if p.is_file()):,} bytes")
+    print(f"V3.0 release {release}: {len(files)} verified cache entries; {sum(p.stat().st_size for p in output.rglob('*') if p.is_file()):,} bytes")
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()

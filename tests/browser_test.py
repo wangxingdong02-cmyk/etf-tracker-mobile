@@ -68,6 +68,39 @@ try:
       page.locator('.etf-mobile-nav a').first.click();page.wait_for_url(BASE)
       page.locator('.etf-mobile-nav a').nth(1).click();page.wait_for_url(GJD)
       assert page.locator('#tbl tbody tr').count()==18
+      page.locator('.etf-mobile-nav a').nth(3).click()
+      page.wait_for_selector('#bars canvas')
+      no_overflow(page)
+      page.locator('#period').select_option('2')
+      page.fill('#query','510300')
+      assert page.locator('#list details').count()==1
+      page.locator('#list summary').click()
+      page.wait_for_selector('.mini canvas')
+      page.locator('#list a').first.click()
+      page.wait_for_selector('#facts article')
+      assert '37,858,474,974' in page.inner_text('#facts')
+      page.locator('#owner').select_option(label='汇金投资')
+      assert '35,654,598,859' in page.inner_text('#facts')
+      assert '37,858,474,974' not in page.inner_text('#facts')
+      no_overflow(page)
+      page.locator('#periods').select_option('2026-06-30')
+      assert '不能据此推断' in page.inner_text('#facts')
+      page.click('[data-tab=minute]')
+      page.click('#refresh')
+      assert '离线' in page.inner_text('#state')
+      ctx.set_offline(False)
+      import json
+      rows=[f'2026-12-24 14:{i:02d},0,4,0,0,0,{40000 if i==30 else 10000},0' for i in range(10,31)]
+      page.route('https://push2.eastmoney.com/**',lambda route: route.fulfill(
+          content_type='application/json',headers={'Access-Control-Allow-Origin':'*'},
+          body=json.dumps({'data':{'code':'510300','trends':rows}})))
+      page.click('#refresh')
+      page.wait_for_function("document.querySelector('#spikes').textContent.includes('4.00 倍')")
+      assert '尾盘' in page.inner_text('#spikes')
+      no_overflow(page)
+      page.click('[data-tab=events]')
+      page.wait_for_selector('#review article')
+      no_overflow(page)
       assert not errors,errors
       print(device,'layout, controls, all 12 offline shards, navigation PASS',flush=True)
       ctx.close()

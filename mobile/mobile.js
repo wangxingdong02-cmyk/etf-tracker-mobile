@@ -10,12 +10,20 @@
   if(home)document.body.classList.add('etf-mobile-home');
   const nav=make('nav','etf-mobile-nav');
   nav.setAttribute('aria-label','移动端导航');
-  [['home','首页','./'],['gjd','国家队','国家队站/'],['industry','行业ETF','行业站/']].forEach(([id,label,path])=>{
+  [['home','首页','./'],['gjd','国家队','国家队站/'],['industry','行业ETF','行业站/'],['research','研判','research/']].forEach(([id,label,path])=>{
     const link=make('a','',label);link.href=new URL(path,root).href;
     if(id===page)link.setAttribute('aria-current','page');
     nav.append(link);
   });
   document.body.append(nav);
+  if(page==='gjd'){
+    const link=make('a','','查看 V3.0 研判与分机构持仓 →');
+    link.href=new URL('research/',root).href;
+    link.style.cssText='display:inline-block;color:#0969da;padding:10px 0;font-size:14px';
+    q('h1').after(link);
+    const note=q('.notice');
+    if(note)note.textContent='份额变化反映全市场申赎，金额按成交均价或收盘价估算。2025 年报持仓只代表当时情况，未披露不能推断为清仓或低于特定比例。';
+  }
   const status=make('div','etf-mobile-status');
   const label=make('span','','正在检查离线缓存…');label.setAttribute('role','status');
   const refresh=make('button','','检查更新');refresh.type='button';

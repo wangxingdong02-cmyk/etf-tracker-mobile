@@ -25,6 +25,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: 计算和数据边界
+        run: python tests/research_test.py
+      - name: 独立模拟库与浏览器回归
+        if: github.event_name == 'push'
+        run: |
+          python -m pip install playwright
+          python tests/make_fixture.py
+          python scripts/build_gjd.py
+          python scripts/build_industry.py
+          python scripts/assemble_site.py
+          python tests/verify_assembly.py
+          node tests/cache_test.js
+          CHROMIUM="$(which google-chrome)" python tests/browser_test.py
+
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -69,6 +93,10 @@ jobs:
         id: collect
         run: |
           set +e
+          if [ "${{ github.event_name }}" = push ] && [ -f site_prev/国家队站/index.html ] && [ -f site_prev/行业站/index.html ]; then
+            echo "代码更新使用已发布快照，定时与手动任务继续采集"
+            exit 0
+          fi
           python scripts/collect.py
           rc=$?
           set -e
@@ -88,6 +116,12 @@ jobs:
           fi
           python scripts/check_page.py
 
+      - name: 补充净值、分钟线和报告
+        run: |
+          if ! command -v pdftotext >/dev/null; then
+            sudo apt-get install -y poppler-utils || echo "::warning::PDF 暂不可用"
+          fi
+          timeout 150 python -u scripts/supplement.py || echo "::warning::补充数据缺失时保留上次记录"
       - name: 组装站点
         run: |
           python scripts/assemble_site.py --previous site_prev
@@ -98,6 +132,7 @@ jobs:
           path: site
 
       - name: 回写数据库与页面快照
+        if: github.event_name != 'push' 
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -112,7 +147,7 @@ jobs:
           fi
 
   deploy:
-    needs: update
+    needs: [update, regression]
     runs-on: ubuntu-latest
     permissions:
       pages: write
