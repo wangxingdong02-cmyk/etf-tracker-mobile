@@ -1,6 +1,8 @@
 name: daily
 
 on:
+  push:
+    branches: [main]
   schedule:
     # 时段一：北京时间 23:30（UTC 15:30），周一到周五。
     # 当日数据此时均已发布：中金所 16:30~17:00、沪市 23:00、深市 23:20（初值）。
@@ -43,9 +45,12 @@ jobs:
           mkdir -p 数据库
           if gh release download data --pattern "etf.db.gz" --dir /tmp --clobber 2>/dev/null; then
             gunzip -c /tmp/etf.db.gz > 数据库/etf.db
-            echo "已还原 $(du -h 数据库/etf.db | cut -f1)"
+            echo "已还原本仓库数据库 $(du -h 数据库/etf.db | cut -f1)"
+          elif curl -fL --retry 3 "https://github.com/BRFG/etf-tracker/releases/download/data/etf.db.gz" -o /tmp/etf.db.gz; then
+            gunzip -c /tmp/etf.db.gz > 数据库/etf.db
+            echo "已导入公开 ETF 历史快照 $(du -h 数据库/etf.db | cut -f1)"
           else
-            echo "::warning::没有数据库快照，走全量建库（约 40 分钟，仅首次）"
+            echo "::warning::没有可用数据库快照，尝试全量建库"
             python scripts/build_db.py
           fi
           # 上一版页面：某站本次因依赖未就绪而不重建时，用上一版兜底，
