@@ -42,6 +42,9 @@ def assemble(output, previous=None):
     output.mkdir(parents=True)
     (output / ".etf-build").touch()
     shutil.copy2(PAGES / "index.html", output / "index.html")
+    library=PAGES/'echarts.min.js'
+    if hashlib.sha256(library.read_bytes()).hexdigest()!='42f8329d989b6f6539dd2b15bbdf0d82025762ac112fbb60dc57b27d7bcf3946':
+        raise ValueError('ECharts file differs from original V2.0 package')
     for name, page in [("国家队站","gjd"),("行业站","industry")]:
         source = PAGES / name
         if not (source / "index.html").is_file() and previous:
@@ -49,8 +52,7 @@ def assemble(output, previous=None):
         if not (source / "index.html").is_file():
             raise FileNotFoundError(f"Missing {name}: build both sites or restore previous snapshot")
         shutil.copytree(source, output / name)
-        if not (output / name / "echarts.min.js").is_file():
-            raise FileNotFoundError(f"Missing chart library: {name}")
+        shutil.copy2(library,output/name/"echarts.min.js")
         if page == "industry":
             mapping = json.loads((ROOT / "scripts/mapping_final.json").read_text(encoding="utf-8"))
             if not all((output/name/"charts"/(cid+".js")).is_file() for cid in mapping):

@@ -18,7 +18,7 @@
 <section id="flow">
 <div class="panel hero"><small>核心宽基 · 全市场申赎信号</small><h2 id="signal"></h2>
 <div id="factors"></div><p id="note"></p>
-<details><summary>查看判断标准</summary><p>按单只 ETF 的份额日变化率等权平均。高于零、达到此前 60 日的第 90 分位且至少三分之二的 ETF 增份，标记集中净申购。反向采用第 10 分位。成交额相对各自前 20 日均值的平均倍数达到 1.5 倍时加注放量。任一核心份额缺失或异常时暂停对应判断。阈值为研究设定，分位不代表汇金入场概率。</p></details></div>
+<details><summary>查看判断标准</summary><p>按单只 ETF 的份额日变化率等权平均。高于零、达到前 90 日内最近 60 个有效日的第 90 分位且至少三分之二的 ETF 增份，标记集中净申购。反向采用第 10 分位。成交额相对各自前 20 日均值的平均倍数达到 1.5 倍时加注放量。任一核心份额缺失或异常时暂停对应判断。阈值为研究设定，分位不代表汇金入场概率。</p></details></div>
 <div class="panel"><h2>核心宽基净申赎 <small>估算 · 亿元</small></h2>
 <div id="kpis"></div><div id="bars" class="plot"></div>
 <p>全市场份额差乘以当日成交均价，缺失时依次使用收盘价、单位净值。任一核心数据缺失时合计留空。二级市场换手可能不改变总份额。</p></div>
@@ -42,6 +42,6 @@
 <div class="row"><button id="refresh">刷新分钟线</button><label><input type="checkbox" id="auto"> 每分钟刷新</label></div>
 <p id="state" role="status"></p><div id="intraday" class="plot"></div><div id="spikes"></div>
 <p>东方财富分钟数据。仅当本分钟成交额达到此前 20 个交易分钟均值的 3 倍时提示，14:30 起标为尾盘。放量无法确认交易方向与交易人。页面可见且联网时按选项刷新。</p></div></section>
-<section id="events" hidden><div class="panel"><h2>公告日回测</h2><p>用当日收盘后可得的份额和此前 60 个交易日数据重算信号。对照两次中央汇金增持公告，只检查公告日有无同步异动。公告日期与实际买入日期可能不同。</p><div id="review"></div></div></section>
+<section id="events" hidden><div class="panel"><h2>公告日回测</h2><p>用当日收盘后可得的份额和前 90 日内最近 60 个有效日数据重算信号。公告日剔除无可比数据的基金后，样本须覆盖至少八成核心基金。对照两次中央汇金增持公告，只检查公告日有无同步异动。公告日期与实际买入日期可能不同。</p><div id="review"></div></div></section>
 <footer>上交所、深交所 · 基金定期报告 · 东方财富 · 腾讯行情<br>日期按北京时间显示。仅供研究，账户交易按公开披露核实。</footer>
 </main></body></html>

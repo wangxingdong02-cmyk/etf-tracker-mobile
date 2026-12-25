@@ -71,13 +71,15 @@ def parse_report(content,code,period,url):
     return facts if facts.get('total') or facts['holders'] else None
 
 def notices(code,old):
-    obj = get('https://np-anotice-stock.eastmoney.com/api/security/ann',
-              stock_list=code,page_size=100,page_index=1,sr=-1,ann_type='A').json()
+    obj = get('https://api.fund.eastmoney.com/f10/JJGG',
+              fundcode=code,pageSize=30,pageIndex=1,type=3).json()
     found = {}
-    for row in obj['data']['list']:
-        title = row['title'].replace(' ','')
+    for row in obj['Data']:
+        if row.get('FUNDCODE')!=code:
+            continue
+        title = row['TITLE'].replace(' ','')
         m = re.search(r'(20\d\d)年(年度|中期|第[1234一二三四]季度)报告$',title)
-        aid = row['art_code']
+        aid = row['ID']
         if not m or not re.fullmatch('AN[0-9]+',aid):
             continue
         end = {'年度':'12-31','中期':'06-30'}.get(m[2])

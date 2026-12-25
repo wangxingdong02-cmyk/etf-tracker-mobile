@@ -30,7 +30,7 @@ try:
       ctx=browser.new_context(**p.devices[device])
       page=ctx.new_page()
       errors=[]
-      page.on('pageerror',lambda exc:errors.append(str(exc)))
+      page.on('pageerror',lambda exc:(print('page error:',exc,flush=True),errors.append(str(exc))))
       page.goto(BASE);ready(page);no_overflow(page)
       assert page.locator('.etf-mobile-nav').is_visible()
       page.locator('.etf-mobile-nav a').nth(1).click()

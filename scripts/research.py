@@ -21,7 +21,7 @@ def universe(db):
     core = {it['code']: it for it in read(ROOT/'证据/站点二_config.json')['watchlist']}
     # New index products are candidates only. A product name is never a holder.
     candidates = dict(db.execute("""SELECT code,name FROM shares WHERE date=
-        (SELECT max(date) FROM shares) AND (name LIKE '%国新%' OR name LIKE '%诚通%')"""))
+        (SELECT date FROM shares GROUP BY date HAVING count(DISTINCT exch)=2 ORDER BY date DESC LIMIT 1) AND (name LIKE '%国新%' OR name LIKE '%诚通%')"""))
     return reports, core, sorted(set(reports) | set(core) | set(candidates))
 
 def total(values):
@@ -65,10 +65,11 @@ def signal(data, i):
     breadth = sum(v>0 for v in rates)
     rate = mean(rates) if len(rates)==len(data) else None
     prior = []
-    for j in range(max(0,i-60),i):
+    for j in range(max(0,i-90),i):
         vals = [rows[j]['rate'] for rows in data]
         if None not in vals:
             prior.append(mean(vals))
+    prior=prior[-60:]
     rank = (round(100*sum(v < rate for v in prior)/len(prior),1)
             if rate is not None and len(prior)==60 else None)
     volume = round(mean(volumes),2) if len(volumes)==len(data) else None
@@ -106,7 +107,15 @@ def generate(db, extra):
         if code in reports:
             facts[BASE] = reports[code]
         if code=='510300':
-            facts['2026-06-30'] = MID_RECORD
+            prefix='https://www.sse.com.cn/disclosure/fund/announcement/c/new/'
+            facts.update({
+                '2024-06-30': {'url':prefix+'2024-08-31/510300_20240831_CHUN.pdf',
+                               'holders':[['汇金投资',35654598859,58.70],['汇金资管',728041500,1.20],['北京诚通金控',395895276,0.65]]},
+                '2024-12-31': {'url':prefix+'2025-03-31/510300_20250331_07Z1.pdf#page=72',
+                               'holders':[['汇金投资',35654598859,39.89],['汇金资管',26621328344,29.78]]},
+                '2025-06-30': {'url':prefix+'2025-08-30/510300_20250830_9SZQ.pdf#page=58',
+                               'holders':[['汇金投资',35654598859,37.91],['汇金资管',37858474974,40.26],['北京诚通金控',144386370,0.15]]},
+                '2026-06-30': MID_RECORD})
         obj = core.get(code,{})
         items.append(dict(code=code, name=obj.get('name') or (rows[-1][2] if rows else code),
                      group=obj.get('index','扩展观察'), reports=facts,
@@ -119,7 +128,10 @@ def generate(db, extra):
         if date not in dates:
             continue
         i = dates.index(date)
-        review.append(dict(signal(panel,i),url=url))
+        eligible=[x for x in panel if x[i]['rate'] is not None and
+                  sum(r['rate'] is not None for r in x[max(0,i-90):i])>=60]
+        sample=eligible if len(eligible)>=len(panel)*.8 else panel
+        review.append(dict(signal(sample,i),url=url))
     return dict(dates=dates[-61:],items=items,core=len(core),signal=signal(panel,len(dates)-1),
                 history=review, daily=[total([row[i]['flow'] for row in panel]) for i in range(max(0,len(dates)-60),len(dates))])
 
