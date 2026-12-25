@@ -20,12 +20,12 @@ self.addEventListener('install', event => {
         })).then(results => { const bad=results.find(r=>r.status==='rejected'); if(bad) throw bad.reason; });
       }
       await cache.put(new URL('__etf_snapshot_complete__',ROOT),new Response(RELEASE));
-      // Migrate pre-landscape snapshots once. Subsequent market updates stay opt-in.
+      // Migrate snapshots that may open landscape automatically once. Subsequent market updates stay opt-in.
       const others=(await caches.keys()).filter(k=>k.startsWith(PREFIX)&&k!==CACHE);
       if(others.length){
-        const supportsWide=await Promise.all(others.map(async k=>
-          !!(await (await caches.open(k)).match(new URL('wide/index.html',ROOT).href))));
-        if(!supportsWide.some(Boolean))await self.skipWaiting();
+        const manualOnly=await Promise.all(others.map(async k=>
+          !!(await (await caches.open(k)).match(new URL('manual-landscape.txt',ROOT).href))));
+        if(!manualOnly.some(Boolean))await self.skipWaiting();
       }
     } catch (e) {
       await caches.delete(CACHE);

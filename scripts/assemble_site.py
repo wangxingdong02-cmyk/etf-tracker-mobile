@@ -68,11 +68,12 @@ def assemble(output, previous=None):
         shutil.copy2(MOBILE/name,output/name)
     for name in ('mobile.css','mobile.js'):
         shutil.copy2(MOBILE/name,output/asset(name))
-    # Older offline snapshots do not intercept this new route or its scripts.
+    # Preserve the old link as a normal browsing page. Fullscreen is user-initiated only.
     wide=output/'wide'
     wide.mkdir()
     national=(output/'国家队站/index.html').read_text(encoding='utf-8')
-    (wide/'index.html').write_text(national.replace('data-page="gjd"','data-page="gjd" data-wide="true"',1),encoding='utf-8')
+    (wide/'index.html').write_text(national,encoding='utf-8')
+    (output/'manual-landscape.txt').write_text('Landscape opens on user click only.\n',encoding='utf-8')
     shutil.copy2(library,wide/'echarts.min.js')
     dest = output/'research'
     shutil.copytree(MOBILE/'research',dest)

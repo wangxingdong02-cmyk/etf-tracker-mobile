@@ -18,13 +18,11 @@
   document.body.append(nav);
   if(page==='gjd'){
     const link=make('a','','查看 V3.0 研判与分机构持仓 →');
-    const direct=make('a','etf-direct','横屏查看每日净申赎');
-    direct.href=new URL('wide/',root).href;
-    direct.onclick=e=>{
+    const direct=make('button','etf-direct','横屏查看每日净申赎');
+    direct.type='button';
+    direct.onclick=()=>{
       const chart=q('#chartTotal');
-      if(chart&&instance(chart)){
-        e.preventDefault();maximize(chart,direct);
-      }
+      if(chart&&instance(chart))maximize(chart,direct);
     };
     q('h1').after(direct);
     link.href=new URL('research/',root).href;
@@ -68,7 +66,7 @@
   if('serviceWorker' in navigator && window.isSecureContext){
     let previousController=!!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange',()=>{
-      if(previousController&&!reloading&&!script.dataset.wide){reloading=true;location.reload();return;}
+      if(previousController&&!reloading){reloading=true;location.reload();return;}
       previousController=true;pending=false;checking=false;checkCache();
     });
     navigator.serviceWorker.register(new URL('sw.js',root),{updateViaCache:'none'}).then(reg=>{
@@ -273,14 +271,6 @@
     });
   }
   controls();
-  if(script.dataset.wide){
-    const openTotal=()=>{
-      const chart=q('#chartTotal'),button=q('.etf-direct');
-      if(chart&&button&&instance(chart))maximize(chart,button);
-    };
-    if(document.readyState==='complete')openTotal();
-    else window.addEventListener('load',openTotal,{once:true});
-  }
   const dynamic=page==='gjd'?q('#groups'):page==='research'?q('#list'):null;
   if(dynamic)new MutationObserver(controls).observe(dynamic,{childList:true,subtree:true});
   const change=()=>{

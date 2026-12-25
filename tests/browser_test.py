@@ -98,13 +98,21 @@ try:
       page.locator('.etf-mobile-nav a').first.click();page.wait_for_url(BASE)
       page.locator('.etf-mobile-nav a').nth(1).click();page.wait_for_url(GJD)
       assert page.locator('#tbl tbody tr').count()==18
-      page.goto(BASE+'wide/')
-      landscape('.etf-stage #chartTotal','90')
-      page.locator('.etf-exit').tap()
-      page.locator('.etf-direct').tap()
-      landscape('.etf-stage #chartTotal','90')
-      page.locator('.etf-exit').tap()
-      print(device,'offline direct link and reopen PASS',flush=True)
+      # The previous direct link must now behave just like a normal page.
+      for normal in (BASE+'wide/', GJD):
+          page.goto(normal)
+          page.wait_for_selector('#chartTotal canvas')
+          assert page.locator('.etf-viewer').count()==0
+          assert page.locator('.etf-mobile-nav').is_visible()
+          no_overflow(page)
+          page.locator('.etf-direct').tap()
+          landscape('.etf-stage #chartTotal','90')
+          page.locator('.etf-exit').tap()
+          assert page.locator('.etf-viewer').count()==0
+          page.reload()
+          page.wait_for_selector('#chartTotal canvas')
+          assert page.locator('.etf-viewer').count()==0
+      print(device,'normal portrait on open and reload; landscape only on tap, including old link PASS',flush=True)
       page.locator('.etf-mobile-nav a').nth(3).click()
       page.wait_for_selector('#bars canvas')
       no_overflow(page)

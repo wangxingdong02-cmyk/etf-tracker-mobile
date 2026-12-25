@@ -56,11 +56,11 @@ function worker(source){
   online=false;const r=await nw.fire('fetch',{request:{method:'GET',url:shard,mode:'same-origin'}});assert.equal(r.status,503);
   await nw.fire('message',{data:'STATUS',ports:[{postMessage(s){status=s}}]});assert(!status.ready);
   online=true;assert.equal((await nw.fire('fetch',{request:{method:'GET',url:shard,mode:'same-origin'}})).status,200);
-  // Simulate an active, pre-wide installation and verify automatic migration.
-  m.delete(scope+'wide/index.html');
+  // Simulate an active, previous auto-landscape installation and verify automatic migration.
+  m.delete(scope+'manual-landscape.txt');
   const migration=worker(code.replace(/const RELEASE = "[^"]+"/,'const RELEASE = "migration"'));
   await migration.fire('install');
   assert(migration.skipped());
-  console.log('Pre-landscape offline cache automatically updated: PASS');
+  console.log('Old auto-landscape cache automatically updated: PASS');
   console.log('Missing cached file detected and recovered only by matching content: PASS');
 })().catch(e=>{console.error(e);process.exitCode=1});
