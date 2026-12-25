@@ -39,9 +39,39 @@ try:
       no_overflow(page)
       page.locator('#tbl th.sortable').first.click()
       page.locator('#ranges button').first.click()
-      page.locator('.chart-fullscreen-btn').first.click()
-      assert page.locator('.chart-panel-fullscreen').count()==1
-      page.locator('.chart-fullscreen-btn').first.click()
+      # Exercise a restored national page with no generated fullscreen controls.
+      page.evaluate("document.querySelectorAll('.chart-tools').forEach(el=>el.remove())")
+      open_chart=page.locator('.etf-max').first
+      open_chart.scroll_into_view_if_needed()
+      orig=page.viewport_size
+      def landscape(selector,rotated):
+          page.wait_for_function('''([sel,rotation])=>{
+            const stage=document.querySelector('.etf-stage'), el=document.querySelector(sel);
+            return stage && el && stage.dataset.turn===rotation && el.clientWidth>el.clientHeight
+              && el.clientWidth>=innerWidth*.94 && el.clientHeight>175
+              && Math.abs(echarts.getInstanceByDom(el).getWidth()-el.clientWidth)<3;
+          }''',arg=[selector,rotated])
+          assert page.locator('.etf-exit').is_visible()
+          assert not page.locator('.etf-mobile-nav').is_visible()
+      open_chart.tap()
+      landscape('.etf-stage #chartTotal','90')
+      page.locator('[aria-label=放大时间轴]').tap()
+      page.wait_for_function("echarts.getInstanceByDom(document.querySelector('#chartTotal')).getOption().dataZoom[0].start>0")
+      page.locator('[aria-label=翻转横屏方向]').tap()
+      landscape('.etf-stage #chartTotal','-90')
+      page.set_viewport_size(dict(width=orig['height'],height=orig['width']))
+      landscape('.etf-stage #chartTotal','0')
+      page.locator('.etf-bar button',has_text='重置').tap()
+      page.wait_for_function("echarts.getInstanceByDom(document.querySelector('#chartTotal')).getOption().dataZoom[0].start===0")
+      page.locator('.etf-exit').tap()
+      assert page.locator('.etf-viewer').count()==0
+      assert page.locator('.panel #chartTotal').is_visible()
+      page.set_viewport_size(orig)
+      open_chart.tap()
+      landscape('.etf-stage #chartTotal','90')
+      page.locator('.etf-exit').tap()
+      assert page.locator('.etf-mobile-nav').is_visible()
+      print(device,'national landscape, flip, zoom, orientation change and exit PASS',flush=True)
       page.locator('.etf-mobile-nav a').nth(2).click()
       page.wait_for_url(IND)
       page.wait_for_function("Object.keys(_charts).length>=3")
@@ -53,9 +83,9 @@ try:
       assert page.locator('.cat:visible .etf-touch-locked').count()==1
       page.locator('.cat:visible .etf-mobile-tools button').first.click()
       page.locator('.cat:visible .etf-mobile-tools button').nth(2).click()
-      assert page.locator('.etf-chart-fullscreen').count()==1
-      page.locator('.etf-chart-fullscreen .etf-mobile-tools button').nth(2).click()
-      assert page.locator('.etf-chart-fullscreen').count()==0
+      landscape('.etf-stage .chart','90')
+      page.locator('.etf-exit').tap()
+      assert page.locator('.etf-viewer').count()==0
       # Verify all lazy category shards even for categories never opened before offline.
       ready(page);ctx.set_offline(True)
       page.reload()
@@ -71,11 +101,17 @@ try:
       page.locator('.etf-mobile-nav a').nth(3).click()
       page.wait_for_selector('#bars canvas')
       no_overflow(page)
+      page.locator('#flow .etf-max').first.tap()
+      landscape('.etf-stage #bars','90')
+      page.locator('.etf-exit').tap()
       page.locator('#period').select_option('2')
       page.fill('#query','510300')
       assert page.locator('#list details').count()==1
       page.locator('#list summary').click()
       page.wait_for_selector('.mini canvas')
+      page.locator('#list .etf-max').first.tap()
+      landscape('.etf-stage .mini','90')
+      page.locator('.etf-exit').tap()
       page.locator('#list a').first.click()
       page.wait_for_selector('#facts article')
       assert '37,858,474,974' in page.inner_text('#facts')
@@ -110,7 +146,11 @@ try:
     assert not page.locator('.etf-mobile-nav').is_visible()
     assert page.locator('.summary').evaluate("el=>getComputedStyle(el).gridTemplateColumns").count('px')==2
     assert not page.locator('.etf-mobile-tools').first.is_visible()
-    print('Desktop layout PASS',flush=True)
+    page.goto(GJD)
+    page.locator('.chart-fullscreen-btn').first.click()
+    assert page.locator('.chart-panel-fullscreen').count()==1
+    page.locator('.chart-fullscreen-btn').first.click()
+    print('Desktop layout and original fullscreen PASS',flush=True)
     browser.close()
 finally:
   server.shutdown()

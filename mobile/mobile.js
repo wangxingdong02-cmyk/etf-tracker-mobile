@@ -122,37 +122,155 @@
       ch.setOption({grid:{left:48,right:78},legend:{left:4,right:8},series:series});
     };
   }
-  const resize=chart=>{const instance=window.echarts&&window.echarts.getInstanceByDom(chart);if(instance)instance.resize();};
+  const instance=chart=>window.echarts?.getInstanceByDom(chart);
+  const resize=chart=>instance(chart)?.resize();
+  function zoom(chart, factor){
+    const ch=instance(chart), range=ch?.getOption().dataZoom?.[0];
+    if(!range)return;
+    const center=(range.start+range.end)/2;
+    const width=factor?Math.min(100,Math.max(1,(range.end-range.start)*factor)):100;
+    const start=Math.max(0,Math.min(100-width,center-width/2));
+    ch.dispatchAction({type:'dataZoom',start,end:start+width});
+  }
+
+  // Reuse the live ECharts node, so its zoom, legend selection and callbacks survive.
+  let viewer=null;
+  function maximize(chart, opener){
+    const ch=instance(chart);
+    if(!ch||viewer)return;
+    const panel=chart.closest('.card,.panel');
+    const title=chart.closest('details')?.querySelector('summary b')||
+      panel?.querySelector('.grp-head .t,h2,h3');
+    const caption=title?.firstChild?.textContent.trim()||'ETF 图表';
+    const box=make('dialog','etf-viewer');
+    const stage=make('div','etf-stage');
+    const bar=make('div','etf-bar');
+    const slot=make('div');
+    slot.style.height=chart.offsetHeight+'px';
+    const locked=chart.classList.contains('etf-touch-locked');
+    const scrollY=window.scrollY;
+    const offset=opener.getBoundingClientRect().top;
+    const viewport=window.visualViewport;
+    let raf=0, rotation=0, flipped=false;
+    box.setAttribute('aria-label',caption+' 横屏查看');
+    bar.append(make('strong','',caption));
+    const action=(label,fn,name)=>{
+      const b=make('button','',label);
+      b.type='button';b.onclick=fn;
+      if(name)b.setAttribute('aria-label',name);
+      bar.append(b);
+      return b;
+    };
+    const addedZoom=!ch.getOption().dataZoom?.length;
+    if(addedZoom)ch.setOption({dataZoom:[{type:'inside',filterMode:'filter'}]});
+    if(ch.getOption().dataZoom?.length){
+      action('−',()=>zoom(chart,1.5),'缩小时间轴');
+      action('＋',()=>zoom(chart,2/3),'放大时间轴');
+      action('重置',()=>zoom(chart,0));
+    }
+    const flip=action('翻转',()=>{flipped=!flipped;layout();},'翻转横屏方向');
+    const exit=action('退出',close);
+    exit.className='etf-exit';
+    function layout(){
+      if(viewer!==box)return;
+      const w=Math.round(viewport?.width||innerWidth),h=Math.round(viewport?.height||innerHeight);
+      box.style.width=w+'px';box.style.height=h+'px';
+      box.style.left=(viewport?.offsetLeft||0)+'px';
+      box.style.top=(viewport?.offsetTop||0)+'px';
+      const portrait=h>w;
+      flip.hidden=!portrait;
+      rotation=portrait?(flipped?-90:90):0;
+      stage.style.width=Math.max(w,h)+'px';
+      stage.style.height=Math.min(w,h)+'px';
+      stage.dataset.turn=String(rotation);
+      stage.style.transform='translate(-50%,-50%) rotate('+rotation+'deg)';
+      resize(chart);
+    }
+    function schedule(){
+      cancelAnimationFrame(raf);raf=requestAnimationFrame(layout);
+    }
+    // A locked portrait viewport rotates the canvas, but touch events use screen axes.
+    function touchPosition(e){
+      if(!rotation)return;
+      const t=e.targetTouches[0]||e.changedTouches[0];
+      if(!t)return;
+      const r=chart.getBoundingClientRect();
+      e.zrX=rotation===90?t.clientY-r.top:r.bottom-t.clientY;
+      e.zrY=rotation===90?r.right-t.clientX:t.clientX-r.left;
+    }
+    const touchEvents=['touchstart','touchmove','touchend'];
+    function close(){
+      if(viewer!==box)return;
+      viewer=null;
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize',schedule);
+      window.removeEventListener('keydown',escape);
+      window.removeEventListener('hashchange',close);
+      viewport?.removeEventListener('resize',schedule);
+      viewport?.removeEventListener('scroll',schedule);
+      touchEvents.forEach(name=>chart.removeEventListener(name,touchPosition,true));
+      ch.dispatchAction({type:'hideTip'});
+      if(addedZoom)ch.setOption({dataZoom:[]},{replaceMerge:['dataZoom']});
+      chart.classList.toggle('etf-touch-locked',locked);
+      slot.replaceWith(chart);
+      if(box.close)box.close();
+      box.remove();
+      document.documentElement.classList.remove('etf-viewing');
+      resize(chart);
+      opener.focus({preventScroll:true});
+      window.scrollTo(0,opener.isConnected?window.scrollY+opener.getBoundingClientRect().top-offset:scrollY);
+    }
+    function escape(e){if(e.key==='Escape')close();}
+    viewer=box;
+    chart.before(slot);
+    chart.classList.add('etf-touch-locked');
+    stage.append(bar,chart);
+    box.append(stage);
+    document.body.append(box);
+    document.documentElement.classList.add('etf-viewing');
+    if(box.showModal)box.showModal();else box.setAttribute('open','');
+    box.oncancel=e=>{e.preventDefault();close();};
+    window.addEventListener('keydown',escape);
+    window.addEventListener('hashchange',close);
+    window.addEventListener('resize',schedule);
+    viewport?.addEventListener('resize',schedule);
+    viewport?.addEventListener('scroll',schedule);
+    touchEvents.forEach(name=>chart.addEventListener(name,touchPosition,{capture:true,passive:true}));
+    layout();schedule();
+  }
+
   function controls(){
-    document.querySelectorAll('.chart').forEach(chart=>{
-      if(chart.dataset.etfControls)return;
-      const panel=chart.closest('.card,.panel');if(!panel)return;
+    document.querySelectorAll('.chart,.plot,.mini').forEach(chart=>{
+      if(chart.dataset.etfControls||chart.closest('.etf-viewer'))return;
+      if(!chart.closest('.card,.panel'))return;
       chart.dataset.etfControls='1';
       const tools=make('div','etf-mobile-tools');
-      const touch=make('button','','锁定图表手势');touch.type='button';touch.setAttribute('aria-pressed','false');
-      touch.onclick=()=>{
-        const enabled=chart.classList.toggle('etf-touch-locked');
-        touch.setAttribute('aria-pressed',String(enabled));
-        touch.textContent=enabled?'解锁 · 恢复滚动':'锁定图表手势';
-      };
-      const full=make('button','','最大化');full.type='button';
-      full.onclick=()=>{
-        const open=panel.classList.toggle('etf-chart-fullscreen');
-        document.body.classList.toggle('etf-chart-open',open);
-        full.textContent=open?'退出最大化':'最大化';
-        setTimeout(()=>resize(chart),80);
-      };
-      const reset=make('button','','重置缩放');reset.type='button';
-      reset.onclick=()=>{const ch=window.echarts&&window.echarts.getInstanceByDom(chart);if(ch&&ch.getOption().dataZoom?.length)ch.dispatchAction({type:'dataZoom',start:0,end:100});};
-      tools.append(touch,reset);
-      if(page==='industry')tools.append(full); // V2.0 already has its own fullscreen for national charts.
+      if(chart.classList.contains('chart')){
+        const touch=make('button','','锁定图表手势');touch.type='button';touch.setAttribute('aria-pressed','false');
+        touch.onclick=()=>{
+          const enabled=chart.classList.toggle('etf-touch-locked');
+          touch.setAttribute('aria-pressed',String(enabled));
+          touch.textContent=enabled?'解锁 · 恢复滚动':'锁定图表手势';
+        };
+        const reset=make('button','','重置缩放');reset.type='button';
+        reset.onclick=()=>zoom(chart,0);
+        tools.append(touch,reset);
+      }
+      const full=make('button','etf-max','横屏放大');full.type='button';
+      full.onclick=()=>maximize(chart,full);
+      tools.append(full);
       chart.before(tools);
-      if(page==='industry')document.addEventListener('keydown',e=>{if(e.key==='Escape'&&panel.classList.contains('etf-chart-fullscreen'))full.click();});
     });
   }
   controls();
-  // National chart panels may be created by the original generator dynamically.
-  if(page==='gjd'){const groups=q('#groups');if(groups)new MutationObserver(controls).observe(groups,{childList:true,subtree:true});}
-  const change=()=>{if(!mobile.matches){document.querySelectorAll('.etf-chart-fullscreen').forEach(p=>p.classList.remove('etf-chart-fullscreen'));document.body.classList.remove('etf-chart-open');}if(page==='industry'&&typeof window.renderCat==='function'){const active=q('#tabs button.active');if(active)window.renderCat(active.dataset.cid);}document.querySelectorAll('.chart').forEach(resize);};
+  const dynamic=page==='gjd'?q('#groups'):page==='research'?q('#list'):null;
+  if(dynamic)new MutationObserver(controls).observe(dynamic,{childList:true,subtree:true});
+  const change=()=>{
+    if(viewer)return;
+    if(page==='industry'&&typeof window.renderCat==='function'){
+      const active=q('#tabs button.active');if(active)window.renderCat(active.dataset.cid);
+    }
+    document.querySelectorAll('.chart').forEach(resize);
+  };
   if(mobile.addEventListener)mobile.addEventListener('change',change);else if(mobile.addListener)mobile.addListener(change);
 })();
