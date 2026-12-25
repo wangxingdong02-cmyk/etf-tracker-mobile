@@ -57,7 +57,10 @@ jobs:
           # 否则 Pages 全量替换会让「没重建的站」直接 404（而不是保留上一版）。
           if gh release download data --pattern "site.tar.gz" --dir /tmp --clobber 2>/dev/null; then
             mkdir -p site_prev && tar -xzf /tmp/site.tar.gz -C site_prev
-            echo "已还原上一版 site（$(du -sh site_prev | cut -f1)）"
+            echo "已还原本仓库上一版 site（$(du -sh site_prev | cut -f1)）"
+          elif curl -fL --retry 3 "https://github.com/BRFG/etf-tracker/releases/download/data/site.tar.gz" -o /tmp/site.tar.gz; then
+            mkdir -p site_prev && tar -xzf /tmp/site.tar.gz -C site_prev
+            echo "已导入公开 ETF 页面快照（$(du -sh site_prev | cut -f1)）"
           else
             echo "::warning::没有 site 快照（首次运行，无上一版）"
           fi
