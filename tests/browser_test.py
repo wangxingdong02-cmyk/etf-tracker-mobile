@@ -232,15 +232,6 @@ try:
       page.wait_for_function("Number.isFinite(echarts.getInstanceByDom(document.querySelector('#chartTotal')).getOption().series[1].data.at(-1))")
       # Wait for the launch-time update check to finish. No ACTIVATE_UPDATE
       # message or button is used -- the new worker must activate by itself.
-      def active_release():
-          return page.evaluate("""()=>new Promise(resolve=>{
-            const controller=navigator.serviceWorker.controller;
-            if(!controller){resolve(null);return;}
-            const ch=new MessageChannel();
-            const timer=setTimeout(()=>resolve(null),2000);
-            ch.port1.onmessage=e=>{clearTimeout(timer);resolve(e.data.release);};
-            controller.postMessage('STATUS',[ch.port2]);
-          })""")
       # The old cache was verified and active before the deployment.
       expected=re.search(r'const RELEASE = "([^"]+)"',(active/'sw.js').read_text(encoding='utf8')).group(1)
       page.wait_for_function("""expected=>new Promise(resolve=>{
@@ -251,7 +242,8 @@ try:
         ch.port1.onmessage=e=>{clearTimeout(timer);resolve(e.data.release===expected);};
         controller.postMessage('STATUS',[ch.port2]);
       })""",arg=expected,timeout=30000)
-      assert active_release()==expected
+      # The wait above has already verified the exact active release.
+      ready(page)
       # The ordinary route now loads from the verified new snapshot.
       page.goto(gjd)
       page.wait_for_function("""()=>{
