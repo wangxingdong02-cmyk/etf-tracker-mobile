@@ -24,5 +24,7 @@ for i,date in enumerate(dates):
     c.executemany("INSERT INTO shares VALUES(?,?,?,?,?)",[(date,e["code"],e["name"],e["exch"],round(1+(j%19)+i*.01+((i+j)%7)*.001,4)) for j,e in enumerate(items.values())])
     c.executemany("INSERT INTO kline VALUES(?,?,?,?,?)",[(date,e["code"],3.1+i*.001,3.05+i*.001,10) for e in cfg["watchlist"]])
     c.executemany("INSERT INTO futures VALUES(?,?,?,?,?,?,?)",[(date,p,p+"2501",100+i,1,130+i*2,2) for p in cfg["futures"]["products"]])
+# A real missing historical quote with later complete days: reproduce the broken blue line.
+c.execute("DELETE FROM kline WHERE code='159952' AND date=?", (dates[-15],))
 c.commit()
 print("SYNTHETIC FIXTURE ONLY:",len(dates),len(items))

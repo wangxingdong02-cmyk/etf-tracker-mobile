@@ -214,117 +214,119 @@ def collect_shares(conn, sess):
     return sh_ok, sz_ok
 
 
-def collect_kline(conn, sess):
-    """逐只判断：末日落后 或 区间内有缺口，都补（P1-3）。
+def collect_kline(conn, sess, *, historical_only=False):
+    """补齐监控池历史交易日。最新快照绝不能冒充历史行情或掩盖缺口。"""
+    from math import isfinite
+    from supplement import history
 
-    K 线接口每次返回完整区间，重新拉一次即可自愈，所以不必做增量拼接。
-    目标日取**已确认的最后一个交易日**（份额日历最大日），而不是"昨天"：
-    周末/节假日运行时不会把 18 只全部重拉一遍，也不会把"还没收盘"当成缺口。
-    """
+    def positive(v):
+        return isinstance(v, (int, float)) and isfinite(v) and v > 0
+
     cal = trading_calendar(conn)
     if not cal:
         NOTES.append("K线跳过：份额库为空，无法确定交易日历")
         return False
     target = max(cal)
     cal_list = sorted(d for d in cal if d >= "2023-12-01")
-
-    todo, why = [], {}
+    expected = {}
     for e in WATCH:
         code = e["code"]
-        have = {r[0] for r in conn.execute("SELECT date FROM kline WHERE code=?", (code,))}
-        if not have:
-            todo.append(e)
-            why[code] = "无任何K线"
-            continue
-        first, last = min(have), max(have)
-        miss = [d for d in cal_list if first <= d <= last and d not in have]
-        if last < target:
-            todo.append(e)
-            why[code] = f"末日 {last} 落后" + (f"、区间缺 {len(miss)} 天" if miss else "")
-        elif miss:
-            todo.append(e)
-            why[code] = f"区间缺 {len(miss)} 天（{miss[0]} ~ {miss[-1]}）"
-        # 注意：这里**不再**做「早间终值校正」的全量重拉。日 K 线（OHLCV/VWAP）
-        # 是当日收盘后定稿的数据，晚间 23:30 采到的与次日早间采到的完全一致；
-        # 早间再全量重拉 18 只只会多打一倍东财请求、加速触发频率限流，毫无收益。
+        first_share = conn.execute("SELECT MIN(date) FROM shares WHERE code=?", (code,)).fetchone()[0]
+        expected[code] = {d for d in cal_list if first_share is None or d >= first_share}
 
-    if not todo:
+    def missing(code):
+        have = {d for d, close in conn.execute(
+            "SELECT date, close FROM kline WHERE code=?", (code,)) if positive(close)}
+        return expected[code] - have
+
+    gaps = {code: miss for code in expected if (miss := missing(code))}
+    if not gaps:
         print(f"[K线] {len(WATCH)} 只均已追至 {target}，无区间缺口")
         return True
 
-    ok, bad, graded = 0, [], []
-    # 批量快照优先：push2 实时接口一次请求拿 todo 全体的当日收盘价+VWAP，
-    # 走的是与 push2his 不同的域名/接口，不受「每分钟 6 次」频率限流影响。
-    # 每日增量的常态是「18 只都只缺最新一天」，批量一次即可追平，push2his
-    # 只用来兜底批量拿不到的标的（停牌/无行情）与历史大缺口。
-    snap = fetch_kline_batch(sess, [e["code"] for e in todo])
-    for e in list(todo):
-        code = e["code"]
-        if code in snap:
-            close, vwap, amt = snap[code]
+    # 保留原始表结构，记录真正补采的日期及价格来源；不覆盖已有有效K线。
+    conn.execute("""CREATE TABLE IF NOT EXISTS kline_repair_source(
+        date TEXT NOT NULL, code TEXT NOT NULL, source TEXT NOT NULL,
+        PRIMARY KEY(date,code))""")
+    def insert_missing(code, rows, source):
+        need = missing(code)
+        for d, row_code, close, vwap, amt in rows:
+            if row_code != code or d not in need or not positive(close):
+                continue
             conn.execute("INSERT OR REPLACE INTO kline VALUES(?,?,?,?,?)",
-                         (target, code, close, vwap, amt))
-            conn.commit()
-            ok += 1
-    hist_todo = [e for e in todo if e["code"] not in snap]
-    if snap:
-        print(f"[K线] 批量快照追平 {ok} 只（1 次请求），"
-              f"剩余 {len(hist_todo)} 只走历史接口")
+                         (d, code, close, vwap if positive(vwap) else None,
+                          amt if isinstance(amt, (int, float)) and isfinite(amt) and amt >= 0 else None))
+            conn.execute("INSERT OR REPLACE INTO kline_repair_source VALUES(?,?,?)",
+                         (d, code, source))
+            need.remove(d)
+            print(f"[K线补齐] {code} {d} 收盘价={close} 来源={source}")
+        conn.commit()
 
-    streak = 0                      # 连续取不到目标日数据的只数（限流判据）
-    # push2his 对单个出口 IP 的频率限流实测约为「每分钟 6 次」：连续请求约 6~7 只后
-    # 开始 Connection reset。熔断不该放弃剩余，否则缺口永远补不平。冷却后继续，
-    # 把剩余的拆成多轮跑完（批量快照没拿到的通常是少数，这里一般很快）。
-    cool_wait = [90, 180, 300]      # 冷却阶梯（秒），逐轮加长
-    cool_i = 0
-    for i, e in enumerate(hist_todo):
-        code = e["code"]
-        if code in why:
-            print(f"  · {code} {why[code]}")
-        # 截止日必须传 target：fetch_kline 默认只到「北京昨天」，
-        # 晚间 23:30 场次若不传，永远拿不到当日 K 线，K 线会永久落后一天。
-        rows = fetch_kline(sess, code, end=date.fromisoformat(target))
-        reached = bool(rows) and max(r[0] for r in rows) >= target
-        if rows:
-            conn.executemany("INSERT OR REPLACE INTO kline VALUES(?,?,?,?,?)", rows)
-            conn.commit()
-        if reached:
-            ok += 1
-            streak = 0
+    # 只有确实只缺当日时才使用当日快照；有历史缺口的标的必须走历史接口。
+    snap_codes = [c for c, miss in gaps.items() if miss == {target}]
+    if not historical_only and target == beijing_target_date().isoformat() and snap_codes:
+        snap = fetch_kline_batch(sess, snap_codes)
+        for code in snap_codes:
+            if code in snap:
+                insert_missing(code, [(target, code, *snap[code])], "东方财富当日快照")
+
+    hist_codes = [code for code in gaps if missing(code)]
+    if hist_codes:
+        print(f"[K线] {len(hist_codes)} 只仍有缺口，逐只补历史行情")
+    streak, cool_i = 0, 0
+    cool_wait = [90, 180, 300]
+    for i, code in enumerate(hist_codes):
+        miss = sorted(missing(code))
+        print(f"[K线缺口] {code} 缺 {len(miss)} 天: {','.join(miss)}")
+        rows = fetch_kline(sess, code, end=date.fromisoformat(target)) or []
+        insert_missing(code, rows, "东方财富历史未复权")
+        # 已有 V3 腾讯未复权日线作为备用来源。只接受对应代码、对应日期的实际收盘价；
+        # 无成交均价时继续使用既有公式的收盘价兜底，不把净值或其他日期价格当成行情。
+        if missing(code):
+            try:
+                quotes = history(code)
+                insert_missing(code, [(d, code, row[0], None, None)
+                                      for d, row in quotes.items()], "腾讯历史未复权（收盘价）")
+            except Exception as ex:
+                print(f"[K线] {code} 备用历史行情未取到: {type(ex).__name__}")
+        if missing(code):
+            # The previous research snapshot may already contain exact dated Tencent quotes.
+            # Never use a neighboring date, fund NAV, or carry-forward value.
+            try:
+                path = os.path.join(ROOT, "site_prev", "research", "supplement.json")
+                if os.path.isfile(path):
+                    with open(path, encoding="utf-8") as f:
+                        quotes = json.load(f).get(code, {}).get("quotes", {})
+                    insert_missing(code, [(d, code, row[0], None, None)
+                                          for d, row in quotes.items()],
+                                   "腾讯历史未复权（已采集快照收盘价）")
+            except (OSError, ValueError, TypeError, IndexError) as ex:
+                print(f"[K线] {code} 快照备用行情不可用: {type(ex).__name__}")
+        remain = sorted(missing(code))
+        if remain:
+            msg = f"K线 {code} 仍缺 {','.join(remain)}，下次继续补采"
+            NOTES.append(msg)
+            print(f"[K线缺口] {msg}", file=sys.stderr)
+            streak += 1
         else:
-            # 库里已有目标日收盘价时，本次只是没做成终值确认，数据本身完整，
-            # 不该因此拦下整个国家队站的重建（降级为提示）。
-            have_target = conn.execute(
-                "SELECT 1 FROM kline WHERE code=? AND date=?", (code, target)).fetchone()
-            if have_target:
-                print(f"    ⚠ {code} 本次未取到 {target}，沿用库内已有收盘价", file=sys.stderr)
-                graded.append(code)
-                streak = 0
-            else:
-                if rows:
-                    print(f"    ⚠ {code} 返回末日 {max(r[0] for r in rows)} 仍早于 {target}"
-                          f"（东财尚未发布当日 K 线）", file=sys.stderr)
-                bad.append(code)
-                streak += 1
-        # 连续 3 只取不到 → 判定频率限流：冷却后再继续，而不是放弃剩余。
-        if streak >= 3:
-            if cool_i < len(cool_wait):
-                wait = cool_wait[cool_i]
-                cool_i += 1
-                print(f"    ⏳ 连续 {streak} 只被限流，冷却 {wait}s 后继续"
-                      f"（剩余 {len(hist_todo) - i - 1} 只）", file=sys.stderr)
-                time.sleep(wait)
-                streak = 0
-            else:
-                fail(f"K线冷却 {len(cool_wait)} 轮仍被限流，中止本轮"
-                     f"（剩余 {len(hist_todo) - i - 1} 只留待下次运行）")
+            streak = 0
+        if streak >= 3 and i+1 < len(hist_codes):
+            if cool_i >= len(cool_wait):
                 break
-        time.sleep(1.5 + random.random())
-    print(f"[K线] 需补 {len(todo)} 只，追平 {ok} 只"
-          + (f"，终值未确认 {len(graded)} 只" if graded else ""))
+            time.sleep(cool_wait[cool_i])
+            cool_i += 1
+            streak = 0
+        if i+1 < len(hist_codes):
+            time.sleep(1.5 + random.random())
+
+    remaining = {c: sorted(missing(c)) for c in gaps if missing(c)}
+    for code, miss in remaining.items():
+        print(f"[K线最终缺口] {code}: {','.join(miss)}")
+    print(f"[K线] 原有缺口 {sum(map(len,gaps.values()))} 日只，"
+          f"剩余 {sum(map(len,remaining.values()))} 日只")
+    bad = [c for c, miss in remaining.items() if target in miss]
     if bad:
-        fail(f"K线 {len(bad)} 只未追至 {target}（{','.join(bad)}），"
-             f"下次运行自动重试")
+        fail(f"K线 {len(bad)} 只未追至 {target}（{','.join(bad)}），下次运行自动重试")
         return False
     return True
 
@@ -453,6 +455,8 @@ def rebuild(scripts):
         print(f"[重建] {script}: {'OK' if ok else 'FAIL'}")
         if ok:
             BUILT.append(script)
+            if script == "build_gjd.py":
+                print(r.stdout, end="")
         else:
             FAILS.append(f"重建 {script} 失败")
             BUILD_ERR.append(script)
@@ -462,6 +466,8 @@ def rebuild(scripts):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-build", action="store_true")
+    ap.add_argument("--repair-kline-only", action="store_true",
+                    help="从现有库补缺失历史价格；不采集份额或期货")
     # 本机 IP 被东财限流时，只为验证份额链路而跳过 K 线（生产不传这个参数）。
     # 跳过时沿用库内已有 K 线，国家队站的市值会用到旧价，故仅用于调试。
     ap.add_argument("--skip-kline", action="store_true",
@@ -470,6 +476,19 @@ def main():
 
     conn = open_db()
     sess = make_session()
+    if args.repair_kline_only:
+        # 代码发布时仅修复已有库，避免引入尚未完成的当日份额/期货数据。
+        ends = [conn.execute("SELECT MAX(date) FROM shares WHERE exch=?", (ex,)).fetchone()[0]
+                for ex in ("SH", "SZ")]
+        fut_end = conn.execute("SELECT MAX(date) FROM futures").fetchone()[0]
+        if not ends[0] or ends[0] != ends[1] or not fut_end or fut_end < ends[0]:
+            print("[K线补采] 现有库末日未对齐，保留上一版国家队数据")
+            sys.exit(2)
+        if not collect_kline(conn, sess, historical_only=True):
+            sys.exit(2)
+        if not args.no_build:
+            rebuild(["build_gjd.py"])
+        sys.exit(1 if BUILD_ERR else 0)
     sh_ok, sz_ok = collect_shares(conn, sess)
     if args.skip_kline:
         print("[K线] ⏭ 已按 --skip-kline 跳过（沿用库内已有收盘价）")

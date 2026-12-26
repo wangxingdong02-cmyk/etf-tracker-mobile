@@ -37,6 +37,24 @@ try:
       page.wait_for_url(GJD)
       page.wait_for_function("document.querySelectorAll('#tbl tbody tr').length===18")
       no_overflow(page)
+      # The chart must recover after a missing quote, without pretending the gap was zero.
+      page.wait_for_function("document.querySelector('#chartTotal canvas') !== null")
+      assert page.evaluate('''()=>{
+          const chart=echarts.getInstanceByDom(document.querySelector('#chartTotal'));
+          const option=chart.getOption(), flow=DATA.agg.flow.slice(DATA.start_index);
+          const gap=flow.indexOf(null), cum=option.series[1].data;
+          let sum=0;
+          if(gap<1 || gap>=flow.length-1 || !option.series[1].name.includes('仅完整日')) return false;
+          for(let i=0;i<flow.length;i++){
+            if(flow[i]===null){if(cum[i]!==null) return false;}
+            else {sum+=flow[i]; if(Math.abs(cum[i]-Math.round(sum*100)/100)>1e-8) return false;}
+          }
+          const tip=option.tooltip[0].formatter([{axisValue:DATA.dates[DATA.start_index+gap],
+            dataIndex:gap, marker:'', seriesName:'区间累计', value:'-'}]);
+          return Number.isFinite(cum[gap+1]) && !tip.includes('NaN') && tip.includes('缺失')
+            && document.querySelector('#totalCoverage').textContent.includes('缺失 1 个交易日');
+      }''')
+      print(device,'cumulative resumes after missing historical price, incomplete marked PASS',flush=True)
       page.locator('#tbl th.sortable').first.click()
       page.locator('#ranges button').first.click()
       # Exercise a restored national page with no generated fullscreen controls.

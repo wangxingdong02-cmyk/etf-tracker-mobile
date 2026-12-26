@@ -325,6 +325,7 @@ footer{color:var(--muted);font-size:12px;margin-top:24px;border-top:1px solid va
 
 <div class="panel">
 <h2>每日估算净申赎（监控组合合计）<small>柱：单日净流入(亿元)　线：区间累计(亿元)</small></h2>
+<div class="sub" id="totalCoverage" hidden></div>
 <div class="chart big" id="chartTotal"></div>
 </div>
 
@@ -600,15 +601,30 @@ var C_TOTAL=null;
 function renderTotal(){
   var i0=sliceIdx(), dates=DATA.dates.slice(i0);
   var fl=DATA.agg.flow.slice(i0);
-  var cum=[], acc=0, ok=true;
-  fl.forEach(function(v){ if(v===null||v===undefined){ok=false;cum.push(null);} else if(ok){acc+=v;cum.push(Math.round(acc*100)/100);} else {cum.push(null);} });
+  // 缺失日期保留空值；恢复数据后继续累计已知完整日，不能把缺失当作零。
+  var cum=[], acc=0, gapCount=0, gaps=[], gapPrefix=[];
+  fl.forEach(function(v,i){
+    if(!Number.isFinite(v)){gapCount++;gaps.push(dates[i]);cum.push(null);}
+    else {acc+=v;cum.push(Math.round(acc*100)/100);}
+    gapPrefix.push(gapCount);
+  });
+  var cumName=gapCount?'区间累计（仅完整日）':'区间累计';
+  var coverage=document.getElementById('totalCoverage');
+  coverage.hidden=!gapCount;
+  coverage.textContent=gapCount?'缺失 '+gapCount+' 个交易日：'+gaps.join('、')+
+    '。累计仅包含数据齐全的交易日，缺失日不计入；补采后自动重算。':'';
   var el=document.getElementById('chartTotal');
   if(!C_TOTAL) C_TOTAL=echarts.init(el);
   var b1=bounds([fl],true), b2=bounds([cum],true);
   C_TOTAL.setOption({animation:false,
     tooltip:{trigger:'axis',confine:true,formatter:function(ps){
-      var h='<b>'+ps[0].axisValue+'</b><br>';
-      ps.forEach(function(p){ h+=p.marker+' '+p.seriesName+': <b>'+(p.value===null?'—':Number(p.value).toFixed(2))+'</b> 亿元<br>'; });
+      if(!ps.length) return '';
+      var i=ps[0].dataIndex, h='<b>'+ps[0].axisValue+'</b><br>';
+      ps.forEach(function(p){
+        var value=p.value;
+        h+=p.marker+' '+p.seriesName+': <b>'+(Number.isFinite(value)?value.toFixed(2)+' 亿元':'—（缺失）')+'</b><br>';
+      });
+      if(gapPrefix[i]) h+='截至该日累计缺 '+gapPrefix[i]+' 个交易日（未计入）';
       return h;}},
     legend:{top:0,textStyle:{fontSize:11}},
     grid:{left:64,right:64,top:34,bottom:72},
@@ -620,7 +636,7 @@ function renderTotal(){
     series:[
       {name:'单日净流入',type:'bar',data:fl,barMaxWidth:12,
        itemStyle:{color:function(p){return p.value>=0?'rgba(207,34,46,.6)':'rgba(26,127,55,.6)';}}},
-      {name:'区间累计',type:'line',yAxisIndex:1,data:cum,showSymbol:false,
+      {name:cumName,type:'line',yAxisIndex:1,data:cum,showSymbol:false,connectNulls:false,
        lineStyle:{width:2,color:'#1f6feb'},itemStyle:{color:'#1f6feb'},z:5}
     ]}, true);
   C_TOTAL.off('dataZoom');

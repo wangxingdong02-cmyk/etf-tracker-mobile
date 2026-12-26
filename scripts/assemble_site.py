@@ -8,6 +8,7 @@ import shutil
 from pathlib import Path
 from urllib.parse import quote
 import research
+from build_gjd import render_html
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = ROOT / "网页"
@@ -57,6 +58,14 @@ def assemble(output, previous=None):
         if not (source / "index.html").is_file():
             raise FileNotFoundError(f"Missing {name}: build both sites or restore previous snapshot")
         shutil.copytree(source, output / name)
+        if page == "gjd" and source != PAGES / name:
+            # Fallback must retain the previous data, but use the current chart renderer.
+            old = (source / "index.html").read_text(encoding="utf-8")
+            match = re.search(r'<script type="application/json" id="data-json">.*?</script>', old, re.S)
+            if not match:
+                raise ValueError("National snapshot missing embedded data")
+            (output/name/"index.html").write_text(
+                render_html().replace("<!--DATAJSON-->", match.group(0)), encoding="utf-8")
         shutil.copy2(library,output/name/"echarts.min.js")
         if page == "industry":
             mapping = json.loads((ROOT / "scripts/mapping_final.json").read_text(encoding="utf-8"))
