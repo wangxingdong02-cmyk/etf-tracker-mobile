@@ -76,6 +76,31 @@ def nav_pages(code,start,end):
         if min(sig)<=start or start==end:break
         time.sleep(.12)
     return out
+def market_backfill_tasks(db, dates, have, skip):
+    """Collect missing dated NAV only when adjacent reported shares actually changed.
+    Order recent windows before older ones, and exclude already scheduled watch ETFs.
+    A missing session is never bridged; the resulting amount would not be a daily flow.
+    """
+    day=dates[-1]
+    indices={d:i for i,d in enumerate(dates)}
+    end=dt.date.fromisoformat(day)
+    windows={}
+    previous_code=None
+    previous_date=None
+    previous_shares=None
+    for c,n,d,v in db.execute(
+        'SELECT code,name,date,shares_yi FROM shares WHERE date>=? AND date<=? ORDER BY code,date',
+        (START,day)):
+        if c not in skip and c==previous_code and eligible(c,n) and d!=day and (
+            indices.get(d,-2)==indices.get(previous_date,-4)+1
+        ) and share(v) and valid(previous_shares) and v!=previous_shares and (c,d) not in have:
+            block=(end-dt.date.fromisoformat(d)).days//120
+            key=(block,c)
+            lo,hi=windows.get(key,(d,d))
+            windows[key]=(min(lo,d),max(hi,d))
+        previous_code,previous_date,previous_shares=c,d,v
+    return [(c,lo,hi) for (block,c),(lo,hi) in sorted(windows.items())]
+
 def collect(db, budget=720):
     dates=dates_of(db)
     if len(dates)<2:return
@@ -97,6 +122,18 @@ def collect(db, budget=720):
             start=max(START,lo)
             wanted.append((c,start,end))
             missing=[d for d in missing if d<start]
+    # All eligible ETFs now have individual share/flow charts. Backfill their NAV
+    # progressively, using the same dated source and existing time budget.
+    market=market_backfill_tasks(db,dates,have,watch)
+    # Reserve a share of each batch for broader history after the most important
+    # latest-day quotes. Otherwise a large daily queue could starve backfill forever.
+    priority,wanted_rest=wanted[:144],wanted[144:]
+    wanted=priority
+    from itertools import zip_longest
+    for primary,historical in zip_longest(
+        (wanted_rest[i:i+18] for i in range(0,len(wanted_rest),18)),
+        (market[i:i+6] for i in range(0,len(market),6)),fillvalue=[]):
+        wanted.extend(primary);wanted.extend(historical)
     deadline=time.monotonic()+budget
     def request(task):
         c,lo,hi=task
@@ -183,9 +220,69 @@ def generate(db):
     print('Flow ranking',day,'scope',len(rows),'NAV available',sum(r['flow'] is not None for r in rows),
           'IV pending',sum(r['pending'] for r in rows),'prev',prev)
     return dict(date=day,previous=prev,rows=rows,history=history,watch=watch,missing_today=missing_today)
+def individual_histories(db, folder, obj, batch_size=64):
+    """Write bounded, lazy-loaded per-ETF shards using the same trade dates as ranking.
+    Shares and amounts are independent: no NAV is needed to draw reported shares.
+    Every missing value is null, never zero or a forward-filled estimate.
+    """
+    dates=dates_of(db)
+    days=[d for d in dates if d>=START]
+    labels=[x['date'] for x in obj['history']]
+    if not labels:return {}
+    ix={d:i for i,d in enumerate(days)}
+    offset=len(days)-len(labels)
+    names={r['code']:r['name'] for r in obj['rows']}
+    names.update({r['code']:r['name'] for r in obj['watch']})
+    has_nav=db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='nav_daily'").fetchone()
+    nav_select='n.nav' if has_nav else 'NULL'
+    nav_join='LEFT JOIN nav_daily n ON n.date=s.date AND n.code=s.code' if has_nav else ''
+    query=f"""SELECT s.code,s.name,s.date,s.shares_yi,{nav_select},k.close,k.vwap
+          FROM shares s LEFT JOIN kline k ON k.date=s.date AND k.code=s.code
+          {nav_join} WHERE s.date>=? AND s.date<=? ORDER BY s.code,s.date"""
+    from itertools import groupby
+    dest=folder/'history'
+    dest.mkdir(exist_ok=True)
+    index={}
+    chunk={}
+    part=0
+    def flush():
+        nonlocal part
+        if not chunk:return
+        filename=f'{part:03d}.json'
+        (dest/filename).write_text(json.dumps(chunk,ensure_ascii=False,allow_nan=False,separators=(',',':')),encoding='utf8')
+        for c in chunk:index[c]['file']=filename
+        chunk.clear()
+        part+=1
+    for c,records in groupby(db.execute(query,(days[0],days[-1])),key=lambda r:r[0]):
+        records=list(records)
+        if not eligible(c,records[-1][1]):continue
+        sh=[None]*len(days)
+        flow={}
+        avg={}
+        pending=[]
+        for _,_,d,v,nav,close,vwap in records:
+            i=ix.get(d)
+            if i is None:continue
+            sh[i]=v if share(v) else None
+            if i<offset:continue
+            r=calc(c,d,sh[i],sh[i-1] if i else None,nav,vwap if valid(vwap) else close)
+            j=i-offset
+            if r['pending']:pending.append(j)
+            else:
+                if r['flow'] is not None:flow[j]=r['flow']
+                if r['average'] is not None:avg[j]=r['average']
+        latest_name=names.get(c) or records[-1][1] or c
+        index[c]={'name':latest_name}
+        chunk[c]={'shares':sh[offset:],'prior':sh[offset-1] if offset else None,
+                  'flow':flow,'average':avg,'pending':pending}
+        if len(chunk)>=batch_size:flush()
+    flush()
+    return index
+
 def build(folder):
     with sqlite3.connect(DB.as_uri()+'?mode=ro',uri=True) as db:
         obj=generate(db)
+        obj['individual']=individual_histories(db,folder,obj)
     (folder/'data.js').write_text('window.ETF_FLOWS='+json.dumps(obj,ensure_ascii=False,allow_nan=False,separators=(',',':'))+';',encoding='utf8')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--budget',type=int,default=720)
