@@ -1,8 +1,8 @@
 """Offline regression: synthetic records only; public reconciliation values are explicit."""
-import sys,sqlite3,unittest
+import sys,sqlite3,unittest,json,tempfile
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
-from flow_rank import calc,generate,seed,ensure,nav_pages,eligible,core_codes,EXTENDED
+from flow_rank import calc,generate,seed,ensure,nav_pages,eligible,core_codes,EXTENDED,individual_histories,market_backfill_tasks,dates_of,nav_table,START
 from unittest.mock import patch
 
 class Flow(unittest.TestCase):
@@ -46,6 +46,40 @@ class Flow(unittest.TestCase):
         self.assertIn('517000',r)
         self.assertFalse(eligible('159001','货币ETF'))
         self.assertFalse(eligible('501001','LOF'))
+    def test_all_etf_history(self):
+        # An ordinary (non-watch) ETF has shares even without NAV; a missing
+        # session never becomes an artificial flow; later records recover.
+        dates=['2026-12-18','2026-12-21','2026-12-22','2026-12-23','2026-12-24','2026-12-25']
+        ensure(self.db)
+        for d in dates:
+            for c in ('510300','159915'):
+                self.db.execute('INSERT INTO shares VALUES(?,?,?,?,?)',(d,c,c,'SH' if c.startswith('5') else 'SZ',100))
+        for i,v in enumerate([10,11,None,12,13,14]):
+            if v is not None:self.db.execute('INSERT INTO shares VALUES(?,?,?,?,?)',(dates[i],'515000','普通ETF','SH',v))
+        for d in (dates[1],dates[3],dates[5]):
+            self.db.execute('INSERT INTO nav_daily VALUES(?,?,?,?)',(d,'515000',2,'test'))
+        obj=generate(self.db)
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp);index=individual_histories(self.db,folder,obj,batch_size=2)
+            self.assertIn('515000',index)
+            data=json.loads((folder/'history'/index['515000']['file']).read_text())['515000']
+            self.assertEqual(data['shares'],[10,11,None,12,13,14])
+            self.assertEqual(data['flow'],{'1':2.0,'5':2.0})
+            self.assertEqual(data['average'],{})
+        tasks=market_backfill_tasks(self.db,dates_of(self.db),nav_table(self.db,START),{'510300','159915'})
+        self.assertEqual(tasks,[('515000','2026-12-24','2026-12-24')])
+    def test_individual_pending_keeps_shares(self):
+        self.add('588060',10,20)
+        self.add('159915',1,1)
+        ensure(self.db)
+        self.db.execute("INSERT INTO nav_daily VALUES('2026-12-25','588060',2,'test')")
+        obj=generate(self.db)
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp);index=individual_histories(self.db,folder,obj)
+            data=json.loads((folder/'history'/index['588060']['file']).read_text())['588060']
+            self.assertEqual(data['shares'],[10,20])
+            self.assertEqual(data['pending'],[1])
+            self.assertEqual(data['flow'],{})
     def test_no_gap_fill(self):
         r=calc('588060','2026-12-26',216.07,None,.8,1)
         self.assertIsNone(r['delta']);self.assertIsNone(r['flow'])

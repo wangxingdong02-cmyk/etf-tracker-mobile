@@ -108,7 +108,7 @@ def assemble(output, previous=None):
     template=(MOBILE/"sw.template.js").read_text(encoding="utf-8")
     release=hashlib.sha256((template+json.dumps(files,sort_keys=True)).encode()).hexdigest()[:24]
     (output/"sw.js").write_text(template.replace("__RELEASE__",json.dumps(release)).replace("__FILES__",json.dumps(files)),encoding="utf-8")
-    print(f"V3.1 release {release}: {len(files)} verified cache entries; {sum(p.stat().st_size for p in output.rglob('*') if p.is_file()):,} bytes")
+    print(f"V3.2 release {release}: {len(files)} verified cache entries; {sum(p.stat().st_size for p in output.rglob('*') if p.is_file()):,} bytes")
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
