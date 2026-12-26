@@ -6,3 +6,15 @@
 .rankrow details{grid-column:1/-1;padding:4px 0;border:0}.rankrow details summary{font-size:12px;color:#536a80}.rankrow details p{font-size:12px}
 #history{height:340px;min-width:0;width:100%}#pendingTitle{margin:8px 0;font-weight:600}
 @media(max-width:440px){.rankrow .value{font-size:16px}#history{height:310px}}
+.rank-shares{grid-column:1/-1;display:flex;gap:6px 12px;flex-wrap:wrap;align-items:center;font-size:13px;color:#536a80}
+.rank-shares b{font-variant-numeric:tabular-nums}.rank-shares button{margin-left:auto;min-height:40px;font-size:13px}
+#historyModeLabel{font-size:14px;color:#536a80;display:flex;align-items:center;gap:8px}#historyModeLabel[hidden],#historyTable[hidden]{display:none}
+#historySearch{margin-bottom:0}#historyTitle{scroll-margin-top:16px}
+#historyTable h3{font-size:16px;margin:20px 0 10px}
+.daily-table-wrap{max-width:100%;overflow-x:auto}
+.daily-table{width:100%;border-collapse:collapse;font-size:13px;text-align:right;white-space:nowrap}
+.daily-table th,.daily-table td{padding:8px 4px;border-bottom:1px solid #e5ecf4;font-variant-numeric:tabular-nums}
+.daily-table th{color:#536a80;font-weight:600;background:#f3f6fa}.daily-table th:first-child,.daily-table td:first-child{text-align:left}
+.daily-table small{display:block;color:#a46b00;font-size:11px}.table-paging{margin-top:10px}
+.table-paging button:disabled{opacity:.45;cursor:default}
+@media(max-width:440px){.daily-table{font-size:12px}.daily-table th,.daily-table td{padding:8px 3px}.rank-shares{gap:4px 8px}.rank-shares button{margin-left:0}}
