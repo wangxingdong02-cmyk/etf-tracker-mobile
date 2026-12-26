@@ -3,6 +3,7 @@
   const script=document.currentScript;
   const root=new URL('.',script.src);
   const page=script.dataset.page;
+  const VERSION='V3.0.2';
   const q=(s,p=document)=>p.querySelector(s);
   const make=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text)el.textContent=text;return el;};
   const mobile=matchMedia('(max-width: 1366px) and (pointer: coarse), (max-width: 700px)');
@@ -39,7 +40,7 @@
   q('h1').insertAdjacentElement('afterend',status);
   let promptEvent=null, registration=null, ready=false, pending=false, checking=false, reloading=false;
   const updateText=()=>{
-    label.textContent=(navigator.onLine?'联网':'离线 · 非实时行情')+' ｜ '+(pending?'新版本已准备好':checking?'检查中…':ready?'完整离线快照已就绪':'尚未确认完整离线缓存');
+    label.textContent=VERSION+' ｜ '+(navigator.onLine?'联网':'离线 · 非实时行情')+' ｜ '+(pending?'新版本已准备好':checking?'检查中…':ready?'完整离线快照已就绪':'尚未确认完整离线缓存');
     refresh.textContent=pending?'加载新版本':'检查更新';
     status.classList.toggle('etf-update-pending',pending);
   };
@@ -75,6 +76,7 @@
       watch(reg.installing);
       reg.addEventListener('updatefound',()=>{watch(reg.installing);checking=true;updateText();});
       checkCache();
+      if(navigator.onLine)reg.update().catch(()=>{});
     }).catch(()=>{ready=false;label.textContent='离线缓存不可用，请使用 HTTPS 或 localhost';});
     refresh.addEventListener('click',async()=>{
       if(!registration){label.textContent='缓存服务尚未就绪';return;}
@@ -86,6 +88,12 @@
     });
     window.addEventListener('online',()=>{checkCache();if(registration)registration.update().catch(()=>{});});
     window.addEventListener('offline',checkCache);
+    // iOS may restore the previously suspended page instead of running scripts again.
+    window.addEventListener('pageshow',()=>{if(navigator.onLine&&registration)registration.update().catch(()=>{});});
+    // A failed install (for example while Pages is propagating) keeps the old verified
+    // release. Retry only while this page is foregrounded and online.
+    setInterval(()=>{if(!document.hidden&&navigator.onLine&&registration&&!registration.installing)
+      registration.update().catch(()=>{});},60000);
     document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkCache();if(navigator.onLine&&registration)registration.update().catch(()=>{});}});
   }else{
     label.textContent='离线应用需要 HTTPS 或 localhost';refresh.disabled=true;

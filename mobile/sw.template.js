@@ -20,13 +20,9 @@ self.addEventListener('install', event => {
         })).then(results => { const bad=results.find(r=>r.status==='rejected'); if(bad) throw bad.reason; });
       }
       await cache.put(new URL('__etf_snapshot_complete__',ROOT),new Response(RELEASE));
-      // Migrate snapshots that may open landscape automatically once. Subsequent market updates stay opt-in.
-      const others=(await caches.keys()).filter(k=>k.startsWith(PREFIX)&&k!==CACHE);
-      if(others.length){
-        const manualOnly=await Promise.all(others.map(async k=>
-          !!(await (await caches.open(k)).match(new URL('manual-landscape.txt',ROOT).href))));
-        if(!manualOnly.some(Boolean))await self.skipWaiting();
-      }
+      // Market data and calculation fixes should be current on reopening the app.
+      // Only activate after every file has been downloaded and content-verified.
+      await self.skipWaiting();
     } catch (e) {
       await caches.delete(CACHE);
       throw e;

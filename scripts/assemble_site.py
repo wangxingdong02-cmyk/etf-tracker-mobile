@@ -84,6 +84,12 @@ def assemble(output, previous=None):
     (wide/'index.html').write_text(national,encoding='utf-8')
     (output/'manual-landscape.txt').write_text('Landscape opens on user click only.\n',encoding='utf-8')
     shutil.copy2(library,wide/'echarts.min.js')
+    # New direct URL: older service workers do not have this route in their snapshot,
+    # so even a phone stuck on a previous release can fetch the corrected page online.
+    current=output/'national-current'
+    current.mkdir()
+    (current/'index.html').write_text(national,encoding='utf-8')
+    shutil.copy2(library,current/'echarts.min.js')
     dest = output/'research'
     shutil.copytree(MOBILE/'research',dest)
     for source in [ROOT/'supplement.json', previous/'research/supplement.json' if previous else None]:

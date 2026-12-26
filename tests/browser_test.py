@@ -1,11 +1,16 @@
 """Browser regression on synthetic fixture only. Requires playwright + Chromium."""
 import contextlib
+import hashlib
+import json
+import re
+import shutil
+import tempfile
 import http.server
 import os
 import subprocess
 import threading
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 from playwright.sync_api import sync_playwright
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -117,7 +122,7 @@ try:
       page.locator('.etf-mobile-nav a').nth(1).click();page.wait_for_url(GJD)
       assert page.locator('#tbl tbody tr').count()==18
       # The previous direct link must now behave just like a normal page.
-      for normal in (BASE+'wide/', GJD):
+      for normal in (BASE+'wide/', BASE+'national-current/', GJD):
           page.goto(normal)
           page.wait_for_selector('#chartTotal canvas')
           assert page.locator('.etf-viewer').count()==0
@@ -158,7 +163,6 @@ try:
       page.click('#refresh')
       assert '离线' in page.inner_text('#state')
       ctx.set_offline(False)
-      import json
       rows=[f'2026-12-24 14:{i:02d},0,4,0,0,0,{40000 if i==30 else 10000},0' for i in range(10,31)]
       page.route('https://push2.eastmoney.com/**',lambda route: route.fulfill(
           content_type='application/json',headers={'Access-Control-Allow-Origin':'*'},
@@ -184,6 +188,50 @@ try:
     assert page.locator('.chart-panel-fullscreen').count()==1
     page.locator('.chart-fullscreen-btn').first.click()
     print('Desktop layout and original fullscreen PASS',flush=True)
+    # End-to-end migration from a previously installed broken cumulative chart.
+    # Serve the old verified snapshot, then replace it with the new deployment.
+    with tempfile.TemporaryDirectory(prefix="upgrade-",dir=ROOT) as folder:
+      root=Path(folder)
+      active=root/'active'
+      shutil.copytree(ROOT/'site',active)
+      shutil.rmtree(active/'national-current')
+      for rel in ('国家队站/index.html','wide/index.html'):
+        path=active/rel
+        html=path.read_text(encoding='utf8')
+        good='else {acc+=v;cum.push(Math.round(acc*100)/100);}'
+        assert good in html
+        path.write_text(html.replace(good,
+          'else if(!gapCount){acc+=v;cum.push(Math.round(acc*100)/100);}else{cum.push(null);}'),encoding='utf8')
+      sw=active/'sw.js'
+      src=sw.read_text(encoding='utf8')
+      files=json.loads(re.search(r'const FILES = (.+);',src).group(1))
+      files=[f for f in files if not f['path'].startswith('national-current/')]
+      for f in files:
+        f['sha256']=hashlib.sha256((active/unquote(f['path'])).read_bytes()).hexdigest()
+      src=re.sub(r'const RELEASE = "[^"]+";', 'const RELEASE = "test-old-cache";',src)
+      src=re.sub(r'const FILES = .+;',lambda _: 'const FILES = '+json.dumps(files)+';',src,count=1)
+      sw.write_text(src.replace('await self.skipWaiting();','/* old release waited for a manual update */'),encoding='utf8')
+      url=BASE.removesuffix('site/')+root.name+'/active/'
+      gjd=url+quote('国家队站')+'/'
+      ctx=browser.new_context(**p.devices['iPhone 13'])
+      page=ctx.new_page();page.goto(gjd);ready(page)
+      assert page.evaluate("echarts.getInstanceByDom(document.querySelector('#chartTotal')).getOption().series[1].data.at(-1)===null")
+      active.rename(root/'old')
+      shutil.copytree(ROOT/'site',active)
+      # A fresh route is not intercepted by an outdated snapshot's manifest.
+      page.goto(url+'national-current/')
+      page.wait_for_function("Number.isFinite(echarts.getInstanceByDom(document.querySelector('#chartTotal')).getOption().series[1].data.at(-1))")
+      # The ordinary route must also recover without pressing an update button.
+      page.goto(gjd)
+      page.wait_for_function("""()=>{
+        const el=document.querySelector('#chartTotal');
+        const ch=el&&window.echarts&&echarts.getInstanceByDom(el);
+        return ch&&Number.isFinite(ch.getOption().series[1].data.at(-1));
+      }""",timeout=60000)
+      ready(page)
+      assert page.locator('.etf-viewer').count()==0
+      print("iPhone old cached chart automatically upgraded; fresh URL and ordinary route PASS",flush=True)
+      ctx.close()
     browser.close()
 finally:
   server.shutdown()

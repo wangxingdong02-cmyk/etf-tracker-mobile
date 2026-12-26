@@ -38,7 +38,7 @@ function worker(source){
   for(const u of all.filter(u=>!u.endsWith('__etf_snapshot_complete__'))){
     const response=await w.fire('fetch',{request:{method:'GET',url:u,mode:'same-origin'}});assert.equal(response.status,200);
   }
-  for(const suffix of ['','wide/',encodeURIComponent('国家队站')+'/',encodeURIComponent('行业站')+'/?utm_source=test']){
+  for(const suffix of ['','wide/','national-current/',encodeURIComponent('国家队站')+'/',encodeURIComponent('行业站')+'/?utm_source=test']){
     const r=await w.fire('fetch',{request:{method:'GET',url:scope+suffix,mode:'navigate'}});assert.equal(r.status,200);
   }
   assert.equal(fetchCount,before);
@@ -47,10 +47,10 @@ function worker(source){
   corrupt=true;await assert.rejects(worker(newer).fire('install'));assert.equal(stores.size,1);assert(stores.has(old));
   console.log('Invalid/partial release rejected; previous snapshot intact: PASS');
   corrupt=false;const nw=worker(newer);
-  await nw.fire('install');assert.equal(stores.size,2);assert(stores.has(old));
+  await nw.fire('install');assert.equal(stores.size,2);assert(stores.has(old));assert(nw.skipped());
   await nw.fire('message',{data:'ACTIVATE_UPDATE',ports:[]});assert(nw.skipped());
   await nw.fire('activate');assert.equal(stores.size,1);assert(!stores.has(old));
-  console.log('Complete new release staged then activated: PASS');
+  console.log('Complete new release automatically activated after verification: PASS');
   const current=[...stores.keys()][0], m=stores.get(current);
   const shard=[...m.keys()].find(u=>u.includes('/charts/'));m.delete(shard);
   online=false;const r=await nw.fire('fetch',{request:{method:'GET',url:shard,mode:'same-origin'}});assert.equal(r.status,503);
