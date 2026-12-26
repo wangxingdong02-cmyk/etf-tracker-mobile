@@ -3,7 +3,7 @@
   const script=document.currentScript;
   const root=new URL('.',script.src);
   const page=script.dataset.page;
-  const VERSION='V3.1.0';
+  const VERSION='V3.2.0';
   const q=(s,p=document)=>p.querySelector(s);
   const make=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text)el.textContent=text;return el;};
   const mobile=matchMedia('(max-width: 1366px) and (pointer: coarse), (max-width: 700px)');
@@ -29,12 +29,18 @@
     link.href=new URL('research/',root).href;
     link.style.cssText='display:inline-block;color:#0969da;padding:10px 0;font-size:14px';
     direct.after(link);
-    const ranking=make('a','etf-flow-entry','全市场 ETF 资金排行榜（净值口径） →');
+    const ranking=make('a','etf-flow-entry','全市场 ETF 资金与份额走势 →');
     ranking.href=new URL('fund-flows/',root).href;
     ranking.style.cssText='display:block;color:#0969da;padding:10px 0;font-size:15px;font-weight:600';
     link.after(ranking);
     const note=q('.notice');
     if(note)note.textContent='份额变化反映全市场申赎，金额按成交均价或收盘价估算。2025 年报持仓只代表当时情况，未披露不能推断为清仓或低于特定比例。';
+  }
+  if(page==='home'||page==='industry'){
+    const entry=make('a','etf-flow-entry','全市场 ETF 资金与份额走势 →');
+    entry.href=new URL('fund-flows/',root).href;
+    entry.style.cssText='display:block;color:#0969da;padding:10px 0;font-size:15px;font-weight:600';
+    q('h1').after(entry);
   }
   const status=make('div','etf-mobile-status');
   const label=make('span','','正在检查离线缓存…');label.setAttribute('role','status');
