@@ -17,6 +17,15 @@ ROOT=Path(__file__).resolve().parents[1]
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self,*a,**kw):super().__init__(*a,directory=str(ROOT),**kw)
     def log_message(self,*a):pass
+    def send_head(self):
+        # Deployments can occur within a single second in this fixture. Avoid the
+        # simple HTTP server's mtime-only 304 for changed release files.
+        if 'If-Modified-Since' in self.headers:
+            del self.headers['If-Modified-Since']
+        return super().send_head()
+    def end_headers(self):
+        self.send_header('Cache-Control','no-store')
+        super().end_headers()
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler)
 threading.Thread(target=server.serve_forever,daemon=True).start()
 BASE=f"http://127.0.0.1:{server.server_port}/site/"
@@ -221,13 +230,35 @@ try:
       # A fresh route is not intercepted by an outdated snapshot's manifest.
       page.goto(url+'national-current/')
       page.wait_for_function("Number.isFinite(echarts.getInstanceByDom(document.querySelector('#chartTotal')).getOption().series[1].data.at(-1))")
-      # The ordinary route must also recover without pressing an update button.
+      # Wait for the launch-time update check to finish. No ACTIVATE_UPDATE
+      # message or button is used -- the new worker must activate by itself.
+      def active_release():
+          return page.evaluate("""()=>new Promise(resolve=>{
+            const controller=navigator.serviceWorker.controller;
+            if(!controller){resolve(null);return;}
+            const ch=new MessageChannel();
+            const timer=setTimeout(()=>resolve(null),2000);
+            ch.port1.onmessage=e=>{clearTimeout(timer);resolve(e.data.release);};
+            controller.postMessage('STATUS',[ch.port2]);
+          })""")
+      # The old cache was verified and active before the deployment.
+      expected=re.search(r'const RELEASE = "([^"]+)"',(active/'sw.js').read_text(encoding='utf8')).group(1)
+      page.wait_for_function("""expected=>new Promise(resolve=>{
+        const controller=navigator.serviceWorker.controller;
+        if(!controller){resolve(false);return;}
+        const ch=new MessageChannel();
+        const timer=setTimeout(()=>resolve(false),2000);
+        ch.port1.onmessage=e=>{clearTimeout(timer);resolve(e.data.release===expected);};
+        controller.postMessage('STATUS',[ch.port2]);
+      })""",arg=expected,timeout=30000)
+      assert active_release()==expected
+      # The ordinary route now loads from the verified new snapshot.
       page.goto(gjd)
       page.wait_for_function("""()=>{
         const el=document.querySelector('#chartTotal');
         const ch=el&&window.echarts&&echarts.getInstanceByDom(el);
         return ch&&Number.isFinite(ch.getOption().series[1].data.at(-1));
-      }""",timeout=60000)
+      }""",timeout=15000)
       ready(page)
       assert page.locator('.etf-viewer').count()==0
       print("iPhone old cached chart automatically upgraded; fresh URL and ordinary route PASS",flush=True)
