@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>国家队 ETF 研判 · ETF Tracker V3.0</title>
+<title>国家队 ETF 研判 · ETF Tracker V3.1</title>
 <link rel="stylesheet" href="research.css">
 <script defer src="../国家队站/echarts.min.js"></script>
 <script defer src="market.js"></script>
 <script defer src="research.js"></script>
 </head>
 <body><main>
-<header><a href="../">‹ ETF Tracker</a><span>V3.0</span><a href="../国家队站/">宽基明细 ↗</a></header>
+<header><a href="../">‹ ETF Tracker</a><span>V3.1</span><a href="../国家队站/">宽基明细 ↗</a></header>
 <h1>国家队 ETF 研判</h1>
-<div id="asof"></div>
+<div id="asof"></div><p><a href="../fund-flows/">全市场资金排行榜 · 单位净值口径 →</a></p>
 <nav id="switch" aria-label="研判视图">
 <button data-tab="flow">资金动向</button><button data-tab="reports">机构持仓</button><button data-tab="minute">分钟异动</button><button data-tab="events">公告对照</button></nav>
 <section id="flow">
@@ -21,7 +21,7 @@
 <details><summary>查看判断标准</summary><p>按单只 ETF 的份额日变化率等权平均。高于零、达到前 90 日内最近 60 个有效日的第 90 分位且至少三分之二的 ETF 增份，标记集中净申购。反向采用第 10 分位。成交额相对各自前 20 日均值的平均倍数达到 1.5 倍时加注放量。任一核心份额缺失或异常时暂停对应判断。阈值为研究设定，分位不代表汇金入场概率。</p></details></div>
 <div class="panel"><h2>核心宽基净申赎 <small>估算 · 亿元</small></h2>
 <div id="kpis"></div><div id="bars" class="plot"></div>
-<p>全市场份额差乘以当日成交均价，缺失时依次使用收盘价、单位净值。任一核心数据缺失时合计留空。二级市场换手可能不改变总份额。</p></div>
+<p>本页保留原历史口径：全市场份额差乘以当日成交均价，缺失时依次使用收盘价、单位净值。任一核心数据缺失时合计留空。二级市场换手可能不改变总份额。</p></div>
 <div class="panel"><div class="row"><h2>资金流向</h2><select id="period" aria-label="观察区间"><option value="0">当日</option><option value="1">近 5 日</option><option value="2">近 20 日</option></select></div>
 <div id="groups"></div></div>
 <div class="panel">

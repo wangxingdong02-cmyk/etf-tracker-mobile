@@ -4,6 +4,7 @@ import math
 import sqlite3
 from pathlib import Path
 from statistics import mean
+from flow_rank import EXTENDED, EXTRA, EVIDENCE, nav_table
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = '2025-12-31'
@@ -22,7 +23,7 @@ def universe(db):
     # New index products are candidates only. A product name is never a holder.
     candidates = dict(db.execute("""SELECT code,name FROM shares WHERE date=
         (SELECT date FROM shares GROUP BY date HAVING count(DISTINCT exch)=2 ORDER BY date DESC LIMIT 1) AND (name LIKE '%国新%' OR name LIKE '%诚通%')"""))
-    return reports, core, sorted(set(reports) | set(core) | set(candidates))
+    return reports, core, sorted(set(reports) | set(core) | set(candidates) | set(EXTENDED) | set(EXTRA))
 
 def total(values):
     return round(sum(values), 5) if values and None not in values else None
@@ -30,7 +31,7 @@ def total(values):
 def positive(v):
     return v is not None and math.isfinite(v) and v > 0
 
-def series(dates, shares, prices, navs):
+def series(dates, shares, prices, navs, code=None):
     rows = []
     prev = None
     for d in dates:
@@ -44,10 +45,12 @@ def series(dates, shares, prices, navs):
         delta = round(s-prev, 6) if positive(s) and positive(prev) else None
         # A discontinuity is not proof of a split. Quarantine until verified.
         jump = delta is not None and abs(delta/prev) >= 0.5
-        if jump:
+        evidence=EVIDENCE['changes'].get(code,{}).get(d)
+        confirmed=bool(jump and evidence and abs(delta-evidence['delta'])<=evidence['tolerance'])
+        if jump and not confirmed:
             delta = None
         flow = round(delta*px, 5) if delta is not None and positive(px) else None
-        rows.append(dict(date=d, shares=s, delta=delta, jump=jump, flow=flow,
+        rows.append(dict(date=d, shares=s, delta=delta, jump=jump and not confirmed, confirmed_jump=confirmed, flow=flow,
                          price=px, basis=kind if positive(px) else None, nav=nav,
                          amount=turnover, rate=100*delta/prev if delta is not None else None))
         prev = s
@@ -93,6 +96,7 @@ def generate(db, extra):
     if len(dates)<21:
         raise ValueError('缺少可对齐的沪深份额历史')
     items, panel = [], []
+    dated_nav = nav_table(db,dates[0])
     for code in codes:
         rows = db.execute('SELECT date,shares_yi,name FROM shares WHERE code=? ORDER BY date',(code,)).fetchall()
         shares = {d:s for d,s,_ in rows}
@@ -100,7 +104,9 @@ def generate(db, extra):
         ext = extra.get(code,{})
         for d, row in ext.get('quotes',{}).items():
             prices.setdefault(d,row)
-        hist = series(dates,shares,prices,ext.get('nav',{}))
+        navs=dict(ext.get('nav',{}))
+        navs.update({d:dated_nav[(code,d)][0] for d in dates if (code,d) in dated_nav})
+        hist = series(dates,shares,prices,navs,code)
         if code in core:
             panel.append(hist)
         facts = dict(ext.get('reports',{}))
@@ -117,7 +123,7 @@ def generate(db, extra):
                                'holders':[['汇金投资',35654598859,37.91],['汇金资管',37858474974,40.26],['北京诚通金控',144386370,0.15]]},
                 '2026-06-30': MID_RECORD})
         obj = core.get(code,{})
-        items.append(dict(code=code, name=obj.get('name') or (rows[-1][2] if rows else code),
+        items.append(dict(code=code, name=obj.get('name') or EXTENDED.get(code) or EXTRA.get(code) or (rows[-1][2] if rows else code),
                      group=obj.get('index','扩展观察'), reports=facts,
                      minute=ext.get('minute',[]), today=hist[-1],
                      deltas=[total([x['delta'] for x in hist[-w:]]) for w in (1,5,20)],

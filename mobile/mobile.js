@@ -3,7 +3,7 @@
   const script=document.currentScript;
   const root=new URL('.',script.src);
   const page=script.dataset.page;
-  const VERSION='V3.0.2';
+  const VERSION='V3.1.0';
   const q=(s,p=document)=>p.querySelector(s);
   const make=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text)el.textContent=text;return el;};
   const mobile=matchMedia('(max-width: 1366px) and (pointer: coarse), (max-width: 700px)');
@@ -13,12 +13,12 @@
   nav.setAttribute('aria-label','移动端导航');
   [['home','首页','./'],['gjd','国家队','国家队站/'],['industry','行业ETF','行业站/'],['research','研判','research/']].forEach(([id,label,path])=>{
     const link=make('a','',label);link.href=new URL(path,root).href;
-    if(id===page)link.setAttribute('aria-current','page');
+    if(id===page||(page==='flows'&&id==='research'))link.setAttribute('aria-current','page');
     nav.append(link);
   });
   document.body.append(nav);
   if(page==='gjd'){
-    const link=make('a','','查看 V3.0 研判与分机构持仓 →');
+    const link=make('a','','查看研判与分机构持仓 →');
     const direct=make('button','etf-direct','横屏查看每日净申赎');
     direct.type='button';
     direct.onclick=()=>{
@@ -29,6 +29,10 @@
     link.href=new URL('research/',root).href;
     link.style.cssText='display:inline-block;color:#0969da;padding:10px 0;font-size:14px';
     direct.after(link);
+    const ranking=make('a','etf-flow-entry','全市场 ETF 资金排行榜（净值口径） →');
+    ranking.href=new URL('fund-flows/',root).href;
+    ranking.style.cssText='display:block;color:#0969da;padding:10px 0;font-size:15px;font-weight:600';
+    link.after(ranking);
     const note=q('.notice');
     if(note)note.textContent='份额变化反映全市场申赎，金额按成交均价或收盘价估算。2025 年报持仓只代表当时情况，未披露不能推断为清仓或低于特定比例。';
   }

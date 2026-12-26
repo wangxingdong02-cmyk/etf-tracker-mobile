@@ -8,6 +8,7 @@ import shutil
 from pathlib import Path
 from urllib.parse import quote
 import research
+import flow_rank
 from build_gjd import render_html
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -98,12 +99,16 @@ def assemble(output, previous=None):
             break
     research.build(dest)
     inject(dest/'index.html','research','../')
+    flows = output/'fund-flows'
+    shutil.copytree(MOBILE/'flows',flows)
+    flow_rank.build(flows)
+    inject(flows/'index.html','flows','../')
     files = [{"path":quote(p.relative_to(output).as_posix()),"sha256":hashlib.sha256(p.read_bytes()).hexdigest()}
              for p in sorted(output.rglob("*")) if p.is_file() and not p.name.startswith(".")]
     template=(MOBILE/"sw.template.js").read_text(encoding="utf-8")
     release=hashlib.sha256((template+json.dumps(files,sort_keys=True)).encode()).hexdigest()[:24]
     (output/"sw.js").write_text(template.replace("__RELEASE__",json.dumps(release)).replace("__FILES__",json.dumps(files)),encoding="utf-8")
-    print(f"V3.0 release {release}: {len(files)} verified cache entries; {sum(p.stat().st_size for p in output.rglob('*') if p.is_file()):,} bytes")
+    print(f"V3.1 release {release}: {len(files)} verified cache entries; {sum(p.stat().st_size for p in output.rglob('*') if p.is_file()):,} bytes")
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()

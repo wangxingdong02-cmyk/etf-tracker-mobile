@@ -43,7 +43,7 @@ function render(){
     const gap=r.price&&r.nav?' · 估价偏离净值 '+num((r.price/r.nav-1)*100)+'%':'';
     return '<details data-code="'+x.code+'"><summary class="record"><div><b>'+esc(x.name)+'</b><small>'+x.code+' · '+esc(x.group)+'</small></div>'+sign(x.deltas[period])+sign(x.flows[period])+'</summary>'+
       '<p>总份额 '+num(r.shares,4)+' 亿份 · 当日成交额 '+num(r.amount)+' 亿元<br>当日'+(r.basis||'价格')+' '+num(r.price,4)+' 元 · 单位净值 '+num(r.nav,4)+gap+'</p>'+
-      (r.jump?'<p>份额变化达到 50%，请核对折算或其他公告。该日暂不计入。</p>':'')+
+      (r.jump?'<p>份额变化达到 50%，请核对折算或其他公告。该日暂不计入。</p>':r.confirmed_jump?'<p>大额份额变化已与公开报道交叉核对，不能识别交易主体。</p>':'')+
       '<small>近期总份额 · 亿份</small><div class="mini"></div><div class="tools"><a href="#reports/'+x.code+'">查持仓</a><a href="#minute/'+x.code+'">看分钟线</a></div></details>';
   }).join('')+(filtered.length?'':'<p>没有匹配的 ETF</p>');
   $('list').querySelectorAll('details').forEach(d=>d.ontoggle=()=>{

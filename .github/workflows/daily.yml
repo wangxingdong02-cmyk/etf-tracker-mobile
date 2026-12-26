@@ -37,7 +37,9 @@ jobs:
         with:
           python-version: "3.11"
       - name: 计算和数据边界
-        run: python tests/research_test.py
+        run: |
+          python tests/research_test.py
+          python tests/flow_rank_test.py
       - name: 独立模拟库与浏览器回归
         if: github.event_name == 'push'
         run: |
@@ -149,6 +151,12 @@ jobs:
             sudo apt-get install -y poppler-utils || echo "::warning::PDF 暂不可用"
           fi
           timeout 150 python -u scripts/supplement.py || echo "::warning::补充数据缺失时保留上次记录"
+      - name: V3.1 全市场单位净值及核心历史回补
+        run: |
+          # Additive dated NAV table; checkpointed; retain coverage labels if provider
+          # rate-limits or times out. No fill-forward, no changes to old K lines.
+          timeout 1100 python -u scripts/flow_rank.py --budget 720 || echo "::warning::净值部分覆盖，榜单标记实际覆盖率"
+      
       - name: 组装站点
         run: |
           python scripts/assemble_site.py --previous site_prev

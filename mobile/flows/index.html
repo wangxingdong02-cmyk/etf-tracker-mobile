@@ -1,0 +1,27 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ETF资金排行榜 · V3.1</title>
+<link rel="stylesheet" href="../research/research.css"><link rel="stylesheet" href="flows.css">
+<script defer src="../国家队站/echarts.min.js"></script><script defer src="data.js"></script><script defer src="flows.js"></script>
+</head><body><main>
+<header><a href="../国家队站/">‹ 国家队</a><span>V3.1</span><a href="../research/">机构研判 ↗</a></header>
+<h1>ETF资金排行榜</h1><p id="dated"></p>
+<section class="panel">
+<div class="row"><h2>资金口径</h2><select id="basis" aria-label="估算口径"><option value="flow">单位净值（默认）</option><option value="average">成交均价 / 收盘价</option></select></div>
+<p>净申赎 = 相邻交易日ETF总份额之差 × 当日单位净值。另一口径使用已有成交均价或收盘价，覆盖可能较少。不混用两个口径，也不使用前日净值代替。</p>
+<div id="coverage" role="status"></div>
+</section>
+<section class="panel">
+<div class="row"><h2>资金净流入 / 流出</h2><select id="limit" aria-label="显示数量"><option value="10">TOP10</option><option value="30">TOP30</option></select></div>
+<div class="direction" aria-label="排行榜方向"><button id="in" aria-pressed="true">净流入</button><button id="out" aria-pressed="false">净流出</button></div>
+<select id="scope" class="wide" aria-label="监控范围"><option value="all">全部ETF（份额库覆盖）</option><option value="core">原核心18只</option><option value="wide">扩展宽基20只</option></select>
+<input id="query" type="search" placeholder="输入 ETF 代码或名称，含待核 / 缺数据" aria-label="搜索ETF">
+<div id="ranktotal"></div><div id="rank"></div>
+<details><summary id="pendingTitle">异常待核</summary><p>单日份额变化≥50%（按前日份额计算）时单独提示。未经交叉核对的数据不参与排名，但原始份额和估算值保留。已交叉核对也不等于已确认国家队参与。</p><div id="pending"></div></details>
+</section>
+<section class="panel"><div class="row"><h2>历史净申赎</h2><select id="basket" aria-label="历史组合"><option value="core">原核心18只</option><option value="wide">扩展宽基20只</option></select></div>
+<select id="ticker" class="wide" aria-label="选择历史ETF"><option value="">组合合计</option></select><p id="histcoverage"></p>
+<div id="history" class="chart"></div><p>覆盖不足的日期留空。蓝线为有完整数据的交易日累计；缺失日不计入，但不会导致后续整段消失。原页面的历史均价口径不变。</p>
+</section>
+<footer>沪深交易所份额 · 公开单位净值/行情<br>份额异动属于全市场申赎估算，不能直接归因于国家队。股票、债券及跨境等ETF均可能纳入。</footer>
+</main></body></html>

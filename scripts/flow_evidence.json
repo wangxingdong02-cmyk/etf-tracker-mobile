@@ -1,0 +1,73 @@
+{
+  "nav": {
+    "588060": {
+      "2026-12-25": {
+        "value": 0.7838,
+        "url": "https://fund.eastmoney.com/588060.html"
+      }
+    },
+    "510330": {
+      "2026-12-25": {
+        "value": 4.1513,
+        "url": "https://stock.finance.sina.com.cn/fundInfo/view/FundInfo_LSJZ.php?symbol=510330"
+      }
+    },
+    "159915": {
+      "2026-12-25": {
+        "value": 2.2048,
+        "url": "https://finance.sina.com.cn/fund/quotes/159915/bc.shtml"
+      }
+    },
+    "510300": {
+      "2026-12-25": {
+        "value": 3.9802,
+        "url": "https://stock.finance.sina.com.cn/fundInfo/view/FundInfo_LSJZ.php?symbol=510300"
+      }
+    },
+    "560010": {
+      "2026-12-25": {
+        "value": 2.4795,
+        "url": "https://stock.finance.sina.com.cn/fundInfo/view/FundInfo_JJCYR.php?symbol=560010"
+      }
+    },
+    "159952": {
+      "2026-12-25": {
+        "value": 1.3387,
+        "url": "https://stock.finance.sina.com.cn/fundInfo/view/FundInfo_ZCPZ.php?symbol=159952"
+      }
+    },
+    "159977": {
+      "2026-12-25": {
+        "value": 1.1439,
+        "url": "https://stock.finance.sina.com.cn/fundInfo/view/FundInfo_LSJZ.php?symbol=159977"
+      }
+    },
+    "159530": {
+      "2026-12-25": {
+        "value": 1.3758,
+        "url": "https://stock.finance.sina.com.cn/fundInfo/view/FundInfo_LSJZ.php?symbol=159530"
+      }
+    },
+    "562500": {
+      "2026-12-25": {
+        "value": 0.8963,
+        "url": "https://fund.chinaamc.com/product/fundLishijingzhi.do?fundcode=562500"
+      }
+    },
+    "159949": {
+      "2026-12-25": {
+        "value": 0.9564,
+        "url": "https://stock.finance.sina.com.cn/fundInfo/view/FundInfo_LSJZ.php?symbol=159949"
+      }
+    }
+  },
+  "changes": {
+    "588060": {
+      "2026-12-25": {
+        "delta": 102.0,
+        "tolerance": 0.05,
+        "url": "https://stock.stockstar.com/RB2026122600000997.shtml"
+      }
+    }
+  }
+}

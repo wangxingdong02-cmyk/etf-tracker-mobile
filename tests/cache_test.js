@@ -38,7 +38,7 @@ function worker(source){
   for(const u of all.filter(u=>!u.endsWith('__etf_snapshot_complete__'))){
     const response=await w.fire('fetch',{request:{method:'GET',url:u,mode:'same-origin'}});assert.equal(response.status,200);
   }
-  for(const suffix of ['','wide/','national-current/',encodeURIComponent('国家队站')+'/',encodeURIComponent('行业站')+'/?utm_source=test']){
+  for(const suffix of ['','wide/','national-current/','fund-flows/',encodeURIComponent('国家队站')+'/',encodeURIComponent('行业站')+'/?utm_source=test']){
     const r=await w.fire('fetch',{request:{method:'GET',url:scope+suffix,mode:'navigate'}});assert.equal(r.status,200);
   }
   assert.equal(fetchCount,before);

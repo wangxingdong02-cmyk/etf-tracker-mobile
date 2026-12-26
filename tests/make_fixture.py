@@ -26,5 +26,11 @@ for i,date in enumerate(dates):
     c.executemany("INSERT INTO futures VALUES(?,?,?,?,?,?,?)",[(date,p,p+"2501",100+i,1,130+i*2,2) for p in cfg["futures"]["products"]])
 # A real missing historical quote with later complete days: reproduce the broken blue line.
 c.execute("DELETE FROM kline WHERE code='159952' AND date=?", (dates[-15],))
+# Dated synthetic NAV test set, not sourced from the internet. A gap stays missing.
+c.execute('CREATE TABLE nav_daily(date TEXT,code TEXT,nav REAL,source TEXT,PRIMARY KEY(date,code))')
+for i,d in enumerate(dates):
+    for code in ('588060','159949','159530','562500','510330','159915','510300','560010','159952','159977'):
+        if i!=len(dates)-15:
+            c.execute('INSERT INTO nav_daily VALUES(?,?,?,?)',(d,code,1+i*.001,'SYNTHETIC FIXTURE'))
 c.commit()
 print("SYNTHETIC FIXTURE ONLY:",len(dates),len(items))
